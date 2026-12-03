@@ -1,0 +1,1987 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TW ROCKET RADAR｜台股飆股雷達遙測終端</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: JetBrains Mono, Inter & Noto Sans TC -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Noto Sans TC', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+          colors: {
+            obsidian: {
+              950: '#060908',
+              900: '#0b100e',
+              850: '#101815',
+              800: '#16211d',
+              border: '#1f2e28',
+            },
+            radar: {
+              emerald: '#00e599',
+              lime: '#b8ff2c',
+              orange: '#ff6b2b',
+              cyan: '#38bdf8',
+              up: '#ff5c72',
+              down: '#34d399',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* 航太雷達點陣網格背景 */
+    body {
+      background-color: #060908;
+      background-image:
+        radial-gradient(rgba(0, 229, 153, 0.09) 1px, transparent 1px),
+        linear-gradient(180deg, rgba(0, 229, 153, 0.03) 0%, rgba(6, 9, 8, 0) 280px);
+      background-size: 24px 24px, 100% 100%;
+      color: #e6f2ec;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    /* HUD 銳利角落裝飾卡片 */
+    .hud-card {
+      position: relative;
+      background: linear-gradient(180deg, rgba(16, 24, 21, 0.92) 0%, rgba(11, 16, 14, 0.96) 100%);
+      border: 1px solid #1f2e28;
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+    }
+    .hud-card::before,
+    .hud-card::after {
+      content: "";
+      position: absolute;
+      width: 9px;
+      height: 9px;
+      pointer-events: none;
+      border-color: rgba(0, 229, 153, 0.45);
+      transition: border-color 0.2s ease;
+    }
+    .hud-card::before {
+      top: -1px;
+      left: -1px;
+      border-top: 2px solid;
+      border-left: 2px solid;
+      border-top-left-radius: 10px;
+    }
+    .hud-card::after {
+      bottom: -1px;
+      right: -1px;
+      border-bottom: 2px solid;
+      border-right: 2px solid;
+      border-bottom-right-radius: 10px;
+    }
+    .hud-card:hover::before,
+    .hud-card:hover::after {
+      border-color: #00e599;
+    }
+    /* 雷達脈衝動畫 */
+    @keyframes radarPing {
+      0% { transform: scale(1); opacity: 0.9; }
+      75%, 100% { transform: scale(2.4); opacity: 0; }
+    }
+    .radar-ping {
+      animation: radarPing 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
+    }
+    /* 深碳色捲軸 */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #060908; }
+    ::-webkit-scrollbar-thumb { background: #23362e; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #2f4a3f; }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-[#00e599]/25 selection:text-[#b8ff2c]">
+
+  <!-- ==================== 頂部航太雷達導覽列與 5 大手動控制列 ==================== -->
+  <header class="sticky top-0 z-30 border-b border-[#1f2e28] bg-[#060908]/95 backdrop-blur-md">
+    <div class="mx-auto max-w-7xl px-4 py-3 sm:px-6 lg:px-8">
+      <div class="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+        <!-- 品牌識別與雷達綠點 -->
+        <div class="flex items-center gap-3">
+          <div class="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#00e599]/50 bg-[#0b100e] shadow-lg shadow-[#00e599]/10">
+            <svg class="h-5 w-5 text-[#00e599]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="9" stroke-opacity="0.35" />
+              <circle cx="12" cy="12" r="5" stroke-opacity="0.65" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 12l6-6" />
+              <circle cx="12" cy="12" r="1.5" fill="#b8ff2c" />
+            </svg>
+            <span class="absolute -right-1 -top-1 flex h-3 w-3">
+              <span class="radar-ping absolute inline-flex h-full w-full rounded-full bg-[#00e599]"></span>
+              <span class="relative inline-flex h-3 w-3 rounded-full bg-[#00e599]"></span>
+            </span>
+          </div>
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <h1 class="font-mono text-base font-extrabold tracking-wide text-white sm:text-lg">
+                TW ROCKET <span class="text-[#00e599]">RADAR</span>
+              </h1>
+              <span class="rounded border border-[#b8ff2c]/35 bg-[#b8ff2c]/10 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#b8ff2c]">5D ≥ +7%</span>
+              <span id="repo-pill" class="hidden rounded border border-[#1f2e28] bg-[#0b100e] px-2 py-0.5 font-mono text-[11px] text-[#38bdf8] sm:inline-block">william911530-cmyk/tw-rocket-stock-radar</span>
+            </div>
+            <p class="text-[11px] text-slate-400">純台股待噴發飆股遙測終端｜XGBoost · GLM · Random Forest 每日盤後 SHA 鎖定同步</p>
+          </div>
+        </div>
+
+        <!-- 右側即時遙測狀態指示燈 -->
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <div id="sync-mode-badge" class="inline-flex items-center gap-1.5 rounded-lg border border-[#1f2e28] bg-[#0b100e] px-2.5 py-1 font-mono text-[11px] font-medium text-slate-300">
+            <span id="sync-dot" class="h-2 w-2 rounded-full bg-[#00e599] animate-pulse"></span>
+            <span id="sync-mode-text">INITIALIZING</span>
+          </div>
+
+          <div id="sync-commit-badge" title="GitHub 最新 Commit SHA 與台北時間" class="inline-flex items-center gap-1.5 rounded-lg border border-[#1f2e28] bg-[#0b100e] px-2.5 py-1 font-mono text-[11px] text-slate-300 tabular-nums">
+            <span class="text-slate-500">SHA</span>
+            <span id="sync-sha" class="font-bold text-[#b8ff2c]">-------</span>
+            <span class="text-slate-600">|</span>
+            <span id="sync-commit-time" class="text-slate-300">--/-- --:-- CST</span>
+          </div>
+
+          <div class="inline-flex items-center gap-1.5 rounded-lg border border-[#1f2e28] bg-[#0b100e] px-2.5 py-1 font-mono text-[11px] text-slate-300 tabular-nums">
+            <span class="text-slate-500">DATE</span>
+            <span id="sync-data-date" class="font-bold text-[#00e599]">--</span>
+            <span class="text-slate-600">·</span>
+            <span id="sync-row-count" class="text-white">0 檔</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 頂部 5 大手動控制列 -->
+      <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-[#1f2e28] pt-3">
+        <!-- 1. 強制抓取最新數據 -->
+        <button id="btn-force-refresh" type="button" class="inline-flex items-center gap-1.5 rounded-lg bg-[#00e599] px-3 py-1.5 text-xs font-bold text-[#060908] shadow-md shadow-[#00e599]/20 transition hover:bg-[#b8ff2c] active:scale-95">
+          <svg id="icon-force-refresh" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          <span>🔄 強制抓取最新數據</span>
+        </button>
+
+        <!-- 2. 遠端重算 (觸發 Action) -->
+        <button id="btn-trigger-action" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-[#ff6b2b]/50 bg-[#ff6b2b]/15 px-3 py-1.5 text-xs font-semibold text-[#ff9d70] transition hover:bg-[#ff6b2b]/25 active:scale-95">
+          <span>🚀 遠端重算 (觸發 Action)</span>
+        </button>
+
+        <!-- 3. 匯入本機 CSV -->
+        <button id="btn-local-csv" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-[#1f2e28] bg-[#101815] px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-[#00e599]/50 hover:text-white active:scale-95">
+          <span>📂 匯入本機 CSV</span>
+        </button>
+        <input id="input-local-csv" type="file" accept=".csv,text/csv" class="hidden" />
+
+        <!-- 4. 歷史快照切換 (下拉選單) -->
+        <div class="inline-flex items-center gap-1.5 rounded-lg border border-[#1f2e28] bg-[#101815] px-2.5 py-1 text-xs">
+          <span class="text-slate-400">📅 歷史快照：</span>
+          <select id="select-history-snapshot" class="bg-transparent font-mono text-xs font-semibold text-[#00e599] focus:outline-none">
+            <option value="LATEST" class="bg-[#0b100e] text-white">最新 (LATEST)</option>
+          </select>
+        </div>
+
+        <!-- 5. 連線設定 -->
+        <button id="btn-open-settings" type="button" class="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-[#38bdf8]/40 bg-[#38bdf8]/10 px-3 py-1.5 text-xs font-semibold text-[#7dd3fc] transition hover:bg-[#38bdf8]/20 active:scale-95">
+          <span>⚙️ 連線設定</span>
+          <span id="token-status-dot" class="h-2 w-2 rounded-full bg-slate-500" title="Token 狀態"></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== 遠端 Action 輪詢進度橫幅 ==================== -->
+  <div id="action-poll-banner" class="hidden border-b border-[#ff6b2b]/40 bg-[#ff6b2b]/10">
+    <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-2 text-xs text-orange-100 sm:px-6 lg:px-8">
+      <div class="flex items-center gap-2.5">
+        <svg class="h-4 w-4 animate-spin text-[#ff6b2b]" fill="none" viewBox="0 0 24 24">
+          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+          <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+        </svg>
+        <span id="action-poll-text" class="font-medium">正在等待 GitHub Actions (daily_rocket.yml) 重算...</span>
+        <a id="action-poll-link" href="#" target="_blank" rel="noopener noreferrer" class="hidden rounded bg-[#ff6b2b]/25 px-2 py-0.5 font-mono text-[11px] font-bold text-orange-200 underline hover:bg-[#ff6b2b]/40">查看執行日誌 ↗</a>
+      </div>
+      <div class="flex items-center gap-2">
+        <span id="action-poll-countdown" class="font-mono text-[11px] text-orange-300 tabular-nums">15s 後檢查</span>
+        <button id="btn-stop-poll" type="button" class="rounded border border-[#ff6b2b]/50 px-2 py-0.5 text-[11px] text-orange-200 hover:bg-[#ff6b2b]/20">停止追蹤</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 2026 樣本外回測績效基準條 ==================== -->
+  <div class="border-b border-[#1f2e28]/80 bg-[#0b100e]/90">
+    <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-2 text-[11px] sm:px-6 lg:px-8">
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono tabular-nums">
+        <span class="font-sans font-bold text-[#b8ff2c]">📊 2026 樣本外回測基準 (目標：未來5日實漲 ≥7%)</span>
+        <span class="text-slate-300">⚡ <strong class="text-[#00e599]">XGB</strong> Top5% 命中 <strong class="text-white">33.47%</strong> (<span class="text-[#b8ff2c]">2.69x Lift</span>｜5日均報 <span class="text-[#ff5c72]">+2.37%</span>)</span>
+        <span class="text-slate-400">📐 <strong class="text-[#38bdf8]">GLM</strong> 29.38% (2.36x｜+1.37%)</span>
+        <span class="text-slate-400">🌲 <strong class="text-emerald-300">RF</strong> 25.88% (2.08x｜+1.35%)</span>
+      </div>
+      <span class="font-mono text-[11px] text-slate-500">全市場 5 日均報基準：+0.45%</span>
+    </div>
+  </div>
+
+  <!-- ==================== 主內容區域 ==================== -->
+  <main class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+
+    <!-- ==================== 嚴格錯誤診斷面板 (絕不偷塞假資料) ==================== -->
+    <section id="error-diagnostic-panel" class="mb-6 hidden rounded-xl border border-[#ff6b2b]/60 bg-[#1a100c] p-5 shadow-2xl">
+      <div class="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+        <div class="space-y-2">
+          <div class="flex items-center gap-2">
+            <span class="inline-flex h-6 w-6 items-center justify-center rounded bg-[#ff6b2b]/25 font-mono text-sm font-bold text-[#ff6b2b]">!</span>
+            <h2 id="diag-title" class="text-sm font-bold text-orange-200 sm:text-base">無法自動取得 GitHub 最新飆股 CSV</h2>
+          </div>
+          <p id="diag-summary" class="text-xs leading-relaxed text-slate-200"></p>
+          <div id="diag-details" class="space-y-1 rounded-lg border border-[#2a1d17] bg-[#060908] p-3 font-mono text-[11px] text-slate-300"></div>
+        </div>
+        <div class="flex shrink-0 flex-wrap gap-2 md:flex-col">
+          <button id="btn-diag-token" type="button" class="rounded-lg bg-[#00e599] px-3.5 py-2 text-xs font-bold text-[#060908] transition hover:bg-[#b8ff2c]">🔑 開啟連線設定 (填入 Token)</button>
+          <button id="btn-diag-local" type="button" class="rounded-lg border border-[#1f2e28] bg-[#101815] px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:border-[#00e599]/50">📂 匯入本機 CSV</button>
+          <button id="btn-diag-demo" type="button" class="rounded-lg border border-[#38bdf8]/40 bg-[#38bdf8]/10 px-3.5 py-2 text-xs font-semibold text-[#7dd3fc] transition hover:bg-[#38bdf8]/20">🧪 載入離線示範預覽</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 4 大模型視圖切換分頁列 ==================== -->
+    <section class="mb-5 flex flex-wrap items-center justify-between gap-3">
+      <div class="inline-flex flex-wrap items-center gap-1.5 rounded-xl border border-[#1f2e28] bg-[#0b100e] p-1.5" role="tablist">
+        <button data-tab="COMPARE" class="view-tab rounded-lg px-3.5 py-2 text-xs font-bold transition sm:text-sm">🎯 3 模型共識總表</button>
+        <button data-tab="XGB" class="view-tab rounded-lg px-3.5 py-2 text-xs font-bold transition sm:text-sm">⚡ XGBoost 主力 <span class="ml-1 font-mono text-[10px] opacity-80">2.69x</span></button>
+        <button data-tab="GLM" class="view-tab rounded-lg px-3.5 py-2 text-xs font-bold transition sm:text-sm">📐 GLM 基準 <span class="ml-1 font-mono text-[10px] opacity-80">2.36x</span></button>
+        <button data-tab="RF" class="view-tab rounded-lg px-3.5 py-2 text-xs font-bold transition sm:text-sm">🌲 Random Forest <span class="ml-1 font-mono text-[10px] opacity-80">2.08x</span></button>
+      </div>
+
+      <div id="demo-mode-pill" class="hidden items-center gap-2 rounded-lg border border-[#38bdf8]/50 bg-[#38bdf8]/15 px-3 py-1.5 font-mono text-xs font-semibold text-[#7dd3fc]">
+        <span>🧪 離線示範預覽模式（非真實盤後）</span>
+        <button id="btn-exit-demo" type="button" class="underline hover:text-white">重新連線</button>
+      </div>
+    </section>
+
+    <!-- ==================== 4 張 KPI 遙測卡片 ==================== -->
+    <section class="mb-6 grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+      <!-- KPI 1: 最新資料交易日 -->
+      <div class="hud-card rounded-xl p-4">
+        <div class="flex items-center justify-between">
+          <span class="font-mono text-[11px] uppercase tracking-wider text-slate-400">最新資料交易日</span>
+          <span id="kpi-sha-chip" class="rounded border border-[#1f2e28] bg-[#060908] px-1.5 py-0.5 font-mono text-[10px] text-[#00e599]">SHA -------</span>
+        </div>
+        <p id="kpi-data-date" class="mt-2 font-mono text-2xl font-extrabold tracking-tight text-white tabular-nums">--</p>
+        <p id="kpi-date-sub" class="mt-1.5 text-[11px] text-slate-500">每日 15:05 CST 自動掃描</p>
+      </div>
+
+      <!-- KPI 2: 雷達掃描純台股家數 -->
+      <div class="hud-card rounded-xl p-4">
+        <span class="font-mono text-[11px] uppercase tracking-wider text-slate-400">雷達掃描純台股家數</span>
+        <p id="kpi-total-count" class="mt-2 font-mono text-2xl font-extrabold tracking-tight text-white tabular-nums">-- 檔</p>
+        <p id="kpi-total-sub" class="mt-1.5 text-[11px] text-slate-500">純 .TW/.TWO｜近 20 日均量 &gt; 500 張</p>
+      </div>
+
+      <!-- KPI 3: 高度點火焦點股數 -->
+      <div class="hud-card rounded-xl p-4">
+        <span class="font-mono text-[11px] uppercase tracking-wider text-slate-400">高度點火焦點股數</span>
+        <p id="kpi-ignition-count" class="mt-2 font-mono text-2xl font-extrabold tracking-tight text-[#b8ff2c] tabular-nums">-- 檔</p>
+        <p id="kpi-ignition-sub" class="mt-1.5 text-[11px] text-slate-500">3 模型均名次 ≤ 25 或爆量 ≥ 1.5x 強勢股</p>
+      </div>
+
+      <!-- KPI 4: 今日 #1 火箭首選 -->
+      <div id="kpi-top1-card" class="hud-card cursor-pointer rounded-xl border-[#00e599]/50 bg-gradient-to-br from-[#101815] via-[#0e1f18] to-[#1a130b] p-4 transition hover:border-[#b8ff2c]">
+        <div class="flex items-center justify-between">
+          <span class="font-mono text-[11px] font-bold uppercase tracking-wider text-[#00e599]">🚀 今日 #1 火箭首選</span>
+          <span id="kpi-top1-volratio" class="rounded bg-[#ff6b2b]/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#ff6b2b]">--x 量</span>
+        </div>
+        <div class="mt-2 flex items-baseline gap-2.5">
+          <span id="kpi-top1-ticker" class="font-mono text-2xl font-extrabold tracking-tight text-white tabular-nums">--</span>
+          <span id="kpi-top1-price" class="font-mono text-base font-bold text-[#b8ff2c] tabular-nums">--</span>
+        </div>
+        <p id="kpi-top1-meta" class="mt-1.5 truncate font-mono text-[11px] text-slate-400 tabular-nums">點擊開啟飆股遙測深度透視</p>
+      </div>
+    </section>
+
+    <!-- ==================== Top 5 火箭發射台專區 ==================== -->
+    <section class="mb-6">
+      <div class="mb-3 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+        <div class="flex items-center gap-2">
+          <span class="h-2.5 w-2.5 rounded-full bg-[#b8ff2c] shadow-sm shadow-[#b8ff2c]/70"></span>
+          <h2 id="top5-title" class="text-sm font-bold text-white">Top 5 火箭發射台 <span class="font-normal text-slate-400">(點擊卡片開啟飆股遙測深度透視)</span></h2>
+        </div>
+        <div id="top5-legend" class="font-mono text-[11px] text-slate-400">
+          <span class="text-[#00e599]">■ XGB 主力</span>
+          <span class="mx-1.5 text-slate-600">|</span>
+          <span class="text-[#38bdf8]">■ GLM</span>
+          <span class="mx-1.5 text-slate-600">|</span>
+          <span class="text-[#b8ff2c]">■ RF</span>
+        </div>
+      </div>
+
+      <!-- 5 欄響應式發射台卡片 -->
+      <div id="top5-grid" class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5"></div>
+    </section>
+
+    <!-- ==================== 雙列進階篩選工具列 ==================== -->
+    <section class="mb-4 rounded-xl border border-[#1f2e28] bg-[#0b100e] p-4 shadow-md">
+      <div class="flex flex-col gap-3">
+        <!-- 第一列：代碼搜尋、自選追蹤、檢視模式、下載 CSV -->
+        <div class="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+          <div class="flex flex-1 flex-wrap items-center gap-2.5">
+            <div class="relative w-full sm:w-64">
+              <svg class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
+              <input id="search-input" type="text" placeholder="搜尋台股代碼 (如 2330, 3231)" class="w-full rounded-lg border border-[#1f2e28] bg-[#060908] py-2 pl-9 pr-3 font-mono text-xs text-white placeholder-slate-500 focus:border-[#00e599] focus:outline-none sm:text-sm" />
+            </div>
+
+            <button id="btn-watchlist-only" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-[#1f2e28] bg-[#060908] px-3.5 py-2 text-xs font-medium text-slate-300 transition hover:border-[#b8ff2c]/60 hover:text-[#b8ff2c]">
+              <span>⭐ 只看自選追蹤</span>
+              <span id="watchlist-count" class="rounded bg-[#16211d] px-1.5 py-0.5 font-mono text-[11px] font-bold text-[#b8ff2c] tabular-nums">0</span>
+            </button>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <div id="compare-view-toggle" class="inline-flex rounded-lg border border-[#1f2e28] bg-[#060908] p-1 text-xs">
+              <button data-vmode="BOTH" class="vmode-btn rounded px-3 py-1 font-medium transition">名次+機率</button>
+              <button data-vmode="RANK" class="vmode-btn rounded px-3 py-1 font-medium transition">僅看名次</button>
+              <button data-vmode="PROB" class="vmode-btn rounded px-3 py-1 font-medium transition">僅看機率</button>
+            </div>
+
+            <button id="btn-export-csv" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-[#1f2e28] bg-[#101815] px-3 py-2 text-xs font-medium text-slate-200 transition hover:border-[#00e599]/50 hover:text-[#00e599] active:scale-95">
+              <span>⬇ 下載篩選 CSV</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 第二列：股價上限、最低成交量、爆量倍數門檻、60日位階區間、顯示筆數 -->
+        <div class="flex flex-wrap items-center gap-3 border-t border-[#1f2e28]/80 pt-3 text-xs">
+          <label class="flex items-center gap-1.5 text-slate-400">
+            <span>股價上限：</span>
+            <select id="filter-max-price" class="rounded-lg border border-[#1f2e28] bg-[#060908] px-2.5 py-1.5 font-mono text-xs text-slate-200 focus:border-[#00e599] focus:outline-none">
+              <option value="ALL">不限</option>
+              <option value="50">≤ 50</option>
+              <option value="100">≤ 100</option>
+              <option value="200">≤ 200</option>
+              <option value="500">≤ 500</option>
+            </select>
+          </label>
+
+          <label class="flex items-center gap-1.5 text-slate-400">
+            <span>最低量(張)：</span>
+            <select id="filter-min-vol" class="rounded-lg border border-[#1f2e28] bg-[#060908] px-2.5 py-1.5 font-mono text-xs text-slate-200 focus:border-[#00e599] focus:outline-none">
+              <option value="ALL">不限</option>
+              <option value="500">≥ 500 張</option>
+              <option value="1000">≥ 1,000 張</option>
+              <option value="3000">≥ 3,000 張</option>
+              <option value="5000">≥ 5,000 張</option>
+            </select>
+          </label>
+
+          <label class="flex items-center gap-1.5 text-[#ff9d70]">
+            <span>🔥 爆量倍數：</span>
+            <select id="filter-vol-ratio" class="rounded-lg border border-[#ff6b2b]/40 bg-[#060908] px-2.5 py-1.5 font-mono text-xs text-orange-200 focus:border-[#ff6b2b] focus:outline-none">
+              <option value="ALL">不限</option>
+              <option value="1.5">≥ 1.5x 放量</option>
+              <option value="2.0">≥ 2.0x 爆量</option>
+              <option value="3.0">≥ 3.0x 巨量突襲</option>
+            </select>
+          </label>
+
+          <label class="flex items-center gap-1.5 text-[#7dd3fc]">
+            <span>📍 60日位階：</span>
+            <select id="filter-pos-60d" class="rounded-lg border border-[#38bdf8]/40 bg-[#060908] px-2.5 py-1.5 font-mono text-xs text-sky-200 focus:border-[#38bdf8] focus:outline-none">
+              <option value="ALL">全部區間</option>
+              <option value="HIGH">≥ 80% 突破高點</option>
+              <option value="MID">40% ~ 80% 起漲蓄勢</option>
+              <option value="LOW">&lt; 40% 低檔轉強</option>
+            </select>
+          </label>
+
+          <button id="btn-reset-filters" type="button" class="text-xs text-slate-400 underline decoration-slate-600 underline-offset-2 hover:text-[#00e599]">重設</button>
+
+          <label class="ml-auto flex items-center gap-1.5 text-slate-400">
+            <span>顯示筆數：</span>
+            <select id="select-page-size" class="rounded-lg border border-[#1f2e28] bg-[#060908] px-2.5 py-1.5 font-mono text-xs text-slate-200 focus:border-[#00e599] focus:outline-none">
+              <option value="50" selected>50 筆</option>
+              <option value="100">100 筆</option>
+              <option value="200">200 筆</option>
+              <option value="ALL">全部 (1~N)</option>
+            </select>
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 完整可排序排行資料表 ==================== -->
+    <section class="overflow-hidden rounded-xl border border-[#1f2e28] bg-[#0b100e] shadow-2xl">
+      <div class="overflow-x-auto">
+        <table class="w-full border-collapse text-left text-xs sm:text-sm">
+          <thead id="table-head" class="border-b border-[#1f2e28] bg-[#0e1613] font-mono text-[11px] uppercase tracking-wider text-slate-400"></thead>
+          <tbody id="table-body" class="divide-y divide-[#16211d] tabular-nums"></tbody>
+        </table>
+      </div>
+
+      <!-- 底部分頁列 -->
+      <div class="flex flex-col items-center justify-between gap-3 border-t border-[#1f2e28] bg-[#0e1613]/80 px-4 py-3 text-xs text-slate-400 sm:flex-row">
+        <div id="table-footer-info" class="font-mono tabular-nums">顯示第 0 - 0 筆，共 0 筆</div>
+        <div class="flex items-center gap-1.5">
+          <button id="btn-prev-page" type="button" class="rounded-lg border border-[#1f2e28] bg-[#101815] px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-[#00e599]/50 disabled:cursor-not-allowed disabled:opacity-40">上一頁</button>
+          <span id="page-indicator" class="px-2 font-mono text-slate-300 tabular-nums">1 / 1</span>
+          <button id="btn-next-page" type="button" class="rounded-lg border border-[#1f2e28] bg-[#101815] px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-[#00e599]/50 disabled:cursor-not-allowed disabled:opacity-40">下一頁</button>
+        </div>
+      </div>
+    </section>
+
+    <footer class="mt-8 pb-10 text-center font-mono text-[11px] text-slate-500">
+      <p>TW ROCKET RADAR｜GitHub SHA 鎖定即時遙測終端｜僅供統計學習與量化競賽分析使用，投資請嚴守停損紀律</p>
+    </footer>
+  </main>
+
+  <!-- ==================== 飆股遙測深度透視 Modal ==================== -->
+  <div id="detail-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+    <div class="hud-card relative max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl p-5 sm:p-6">
+      <div class="flex items-start justify-between gap-4 border-b border-[#1f2e28] pb-4">
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <h3 id="detail-ticker" class="font-mono text-2xl font-extrabold text-white">--</h3>
+            <span id="detail-ret5d-pill" class="rounded px-2 py-0.5 font-mono text-xs font-bold">--</span>
+            <button id="detail-star-btn" type="button" class="rounded-lg border border-[#1f2e28] bg-[#101815] px-2.5 py-1 text-xs font-semibold text-[#b8ff2c] transition hover:border-[#b8ff2c]/60">☆ 加入自選</button>
+          </div>
+          <p id="detail-date" class="mt-1 font-mono text-xs text-slate-400">Data_Date: --</p>
+        </div>
+        <button id="btn-close-detail" type="button" class="rounded-lg p-1.5 text-slate-400 hover:bg-[#16211d] hover:text-white" aria-label="關閉">✕</button>
+      </div>
+
+      <!-- 自動飆股訊號診斷標籤 -->
+      <div id="detail-signals" class="mt-4 flex flex-wrap gap-2"></div>
+
+      <!-- 價量與共識名次摘要 -->
+      <div class="mt-4 grid grid-cols-3 gap-3">
+        <div class="rounded-xl border border-[#1f2e28] bg-[#060908] p-3">
+          <p class="text-[11px] text-slate-400">收盤價 (Close)</p>
+          <p id="detail-close" class="mt-1 font-mono text-lg font-bold text-white tabular-nums">--</p>
+        </div>
+        <div class="rounded-xl border border-[#1f2e28] bg-[#060908] p-3">
+          <p class="text-[11px] text-slate-400">成交量 (張)</p>
+          <p id="detail-vol" class="mt-1 font-mono text-lg font-bold text-white tabular-nums">--</p>
+        </div>
+        <div class="rounded-xl border border-[#1f2e28] bg-[#060908] p-3">
+          <p id="detail-rank-label" class="text-[11px] text-slate-400">3 模型平均名次</p>
+          <p id="detail-rank" class="mt-1 font-mono text-lg font-bold text-[#00e599] tabular-nums">--</p>
+        </div>
+      </div>
+
+      <!-- 3 模型點火機率條 (附 2026 Lift 參考) -->
+      <div class="mt-4 rounded-xl border border-[#1f2e28] bg-[#060908] p-4">
+        <div class="mb-3 flex items-center justify-between">
+          <h4 class="font-mono text-xs font-bold text-slate-200">3 模型飆股點火機率 (未來 5 日實漲 ≥7%)</h4>
+          <span class="font-mono text-[10px] text-slate-500">括號為 2026 樣本外 Lift</span>
+        </div>
+        <div id="detail-model-bars" class="space-y-3"></div>
+      </div>
+
+      <!-- 60日價格通道量尺 + 20日爆量倍率條 -->
+      <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <!-- 60日通道量尺 -->
+        <div class="rounded-xl border border-[#1f2e28] bg-[#060908] p-3.5">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-semibold text-[#7dd3fc]">📍 60日價格通道位階</span>
+            <span id="detail-pos60-val" class="font-mono font-bold text-white tabular-nums">--%</span>
+          </div>
+          <div class="relative mt-3 h-2.5 w-full rounded-full bg-[#16211d]">
+            <div class="absolute inset-y-0 left-[40%] w-px bg-slate-600"></div>
+            <div class="absolute inset-y-0 left-[80%] w-px bg-[#b8ff2c]/70"></div>
+            <div id="detail-pos60-bar" class="h-full rounded-full bg-gradient-to-r from-[#38bdf8] via-[#00e599] to-[#b8ff2c]" style="width:0%"></div>
+            <div id="detail-pos60-pin" class="absolute top-1/2 h-4 w-1.5 -translate-y-1/2 rounded-sm bg-white shadow" style="left:0%"></div>
+          </div>
+          <div class="mt-1.5 flex justify-between font-mono text-[10px] text-slate-500">
+            <span>0% 低檔</span><span>40%</span><span>80% 突破區</span><span>100%</span>
+          </div>
+        </div>
+
+        <!-- 20日爆量倍率條 -->
+        <div class="rounded-xl border border-[#1f2e28] bg-[#060908] p-3.5">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-semibold text-[#ff9d70]">🔥 20日爆量倍率</span>
+            <span id="detail-volratio-val" class="font-mono font-bold text-[#ff6b2b] tabular-nums">--x</span>
+          </div>
+          <div class="relative mt-3 h-2.5 w-full overflow-hidden rounded-full bg-[#16211d]">
+            <div id="detail-volratio-bar" class="h-full rounded-full bg-gradient-to-r from-[#00e599] via-[#b8ff2c] to-[#ff6b2b]" style="width:0%"></div>
+          </div>
+          <div class="mt-1.5 flex justify-between font-mono text-[10px] text-slate-500">
+            <span>0x</span><span>1.5x 放量</span><span>2.5x 爆量</span><span>4x+</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 外部查線連結 -->
+      <div class="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[#1f2e28] pt-4">
+        <span class="text-xs text-slate-400">一鍵外部 K 線與籌碼查證：</span>
+        <div id="detail-links" class="flex flex-wrap gap-2"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 連線與 Token 設定 Modal ==================== -->
+  <div id="settings-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+    <div class="hud-card relative max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl p-5 sm:p-6">
+      <div class="flex items-center justify-between border-b border-[#1f2e28] pb-3.5">
+        <div>
+          <h3 class="text-base font-bold text-white">⚙️ 飆股雷達 GitHub 即時連線設定</h3>
+          <p class="mt-0.5 text-xs text-slate-400">獨立儲存於瀏覽器本機 (tw_rocket_radar_cfg)，與第一個專案互不干擾</p>
+        </div>
+        <button id="btn-close-settings" type="button" class="rounded-lg p-1.5 text-slate-400 hover:bg-[#16211d] hover:text-white">✕</button>
+      </div>
+
+      <div class="mt-4 space-y-3 text-xs">
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <label class="mb-1 block font-medium text-slate-300">GitHub 帳號 (Owner)</label>
+            <input id="cfg-owner" type="text" placeholder="william911530-cmyk" class="w-full rounded-lg border border-[#1f2e28] bg-[#060908] px-3 py-2 font-mono text-white focus:border-[#00e599] focus:outline-none" />
+          </div>
+          <div>
+            <label class="mb-1 block font-medium text-slate-300">飆股倉庫名稱 (Repo)</label>
+            <input id="cfg-repo" type="text" placeholder="tw-rocket-stock-radar" class="w-full rounded-lg border border-[#1f2e28] bg-[#060908] px-3 py-2 font-mono text-white focus:border-[#00e599] focus:outline-none" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <label class="mb-1 block font-medium text-slate-300">分支 (Branch)</label>
+            <input id="cfg-branch" type="text" placeholder="main" class="w-full rounded-lg border border-[#1f2e28] bg-[#060908] px-3 py-2 font-mono text-white focus:border-[#00e599] focus:outline-none" />
+          </div>
+          <div>
+            <label class="mb-1 block font-medium text-slate-300">排程檔名 (Workflow)</label>
+            <input id="cfg-workflow" type="text" placeholder="daily_rocket.yml" class="w-full rounded-lg border border-[#1f2e28] bg-[#060908] px-3 py-2 font-mono text-white focus:border-[#00e599] focus:outline-none" />
+          </div>
+        </div>
+
+        <!-- Token 欄位與 30 秒中文申請教學 -->
+        <div id="token-setup-section" class="rounded-xl border border-[#00e599]/35 bg-[#00e599]/5 p-3.5">
+          <div class="flex items-center justify-between">
+            <label class="font-semibold text-[#00e599]">🔑 GitHub Fine-grained PAT Token</label>
+            <span class="text-[11px] text-slate-400">Private 倉庫直連 &amp; 遠端重算必填</span>
+          </div>
+          <input id="cfg-token" type="password" placeholder="貼上 github_pat_... 或 ghp_..." class="mt-2 w-full rounded-lg border border-[#00e599]/40 bg-[#060908] px-3 py-2 font-mono text-white placeholder-slate-500 focus:border-[#b8ff2c] focus:outline-none" />
+
+          <details class="mt-2.5 text-[11px] text-slate-300">
+            <summary class="cursor-pointer font-semibold text-[#b8ff2c] hover:underline">📖 30 秒申請 Fine-grained Token 步驟教學（點擊展開）</summary>
+            <ol class="mt-2 list-decimal space-y-1 pl-4 leading-relaxed text-slate-300">
+              <li>點 GitHub 右上角頭像 → <strong>Settings</strong> → 左側最下方 <strong>Developer settings</strong>。</li>
+              <li>點 <strong>Personal access tokens</strong> → <strong>Fine-grained tokens</strong> → <strong>Generate new token</strong>。</li>
+              <li><em>Repository access</em> 選 <strong>Only select repositories</strong>，勾選 <code class="rounded bg-[#16211d] px-1 text-[#00e599]">tw-rocket-stock-radar</code>。</li>
+              <li>展開 <em>Repository permissions</em>：<br/>• <strong>Contents</strong> 設為 <code>Read-only</code>（SHA 直連讀取最新 CSV）<br/>• <strong>Actions</strong> 設為 <code>Read and write</code>（遠端觸發 <code>daily_rocket.yml</code> 與輪詢狀態）</li>
+              <li>按 <strong>Generate token</strong>，複製貼入上方欄位並按儲存即可！</li>
+            </ol>
+          </details>
+        </div>
+
+        <div id="cfg-test-result" class="hidden rounded-xl border border-[#1f2e28] bg-[#060908] p-3 font-mono text-[11px] leading-relaxed"></div>
+
+        <div class="flex flex-wrap items-center gap-2 pt-2">
+          <button id="btn-test-conn" type="button" class="rounded-lg border border-[#38bdf8]/50 bg-[#38bdf8]/15 px-3.5 py-2 font-semibold text-[#7dd3fc] transition hover:bg-[#38bdf8]/25">🔍 測試連線</button>
+          <button id="btn-save-cfg" type="button" class="flex-1 rounded-lg bg-[#00e599] px-4 py-2 font-bold text-[#060908] transition hover:bg-[#b8ff2c]">💾 儲存並強制抓取最新數據</button>
+          <button id="btn-clear-token" type="button" class="rounded-lg border border-[#1f2e28] bg-[#101815] px-3 py-2 text-slate-300 hover:text-white">清除 Token</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 浮動 Toast 容器 ==================== -->
+  <div id="toast-container" class="pointer-events-none fixed bottom-5 right-5 z-50 flex flex-col gap-2"></div>
+
+  <!-- ==================== 核心應用程式邏輯 (Vanilla JS) ==================== -->
+  <script>
+    // =========================================================================
+    // 1. 4 大飆股 CSV 資料集定義 (100% 對齊 daily_rocket_predict.R)
+    // =========================================================================
+    const TABS = {
+      COMPARE: {
+        label: '3 模型共識總表',
+        folder: 'outputs/compare',
+        latestFile: 'LATEST_ROCKET_COMPARE.csv',
+        isCompare: true,
+        probCol: null,
+        lift: null,
+      },
+      XGB: {
+        label: 'XGBoost 主力',
+        folder: 'outputs/xgb',
+        latestFile: 'LATEST_ROCKET_XGB.csv',
+        isCompare: false,
+        probCol: 'Prob_XGB',
+        lift: '2.69x',
+      },
+      GLM: {
+        label: 'GLM 基準',
+        folder: 'outputs/glm',
+        latestFile: 'LATEST_ROCKET_GLM.csv',
+        isCompare: false,
+        probCol: 'Prob_GLM',
+        lift: '2.36x',
+      },
+      RF: {
+        label: 'Random Forest 平衡',
+        folder: 'outputs/rf',
+        latestFile: 'LATEST_ROCKET_RF.csv',
+        isCompare: false,
+        probCol: 'Prob_RF',
+        lift: '2.08x',
+      },
+    };
+
+    const STORAGE_KEYS = {
+      CFG: 'tw_rocket_radar_cfg',
+      WATCH: 'tw_rocket_watchlist',
+    };
+
+    function getDefaultConfig() {
+      let owner = 'william911530-cmyk';
+      let repo  = 'tw-rocket-stock-radar';
+      try {
+        const host = window.location.hostname || '';
+        if (host.endsWith('.github.io')) {
+          const o = host.replace('.github.io', '');
+          const segs = window.location.pathname.split('/').filter(Boolean);
+          if (o) owner = o;
+          if (segs.length > 0) repo = segs[0];
+        }
+      } catch {}
+      return { owner, repo, branch: 'main', workflow: 'daily_rocket.yml', token: '' };
+    }
+
+    function loadConfig() {
+      const def = getDefaultConfig();
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEYS.CFG) || 'null');
+        if (saved && typeof saved === 'object') {
+          return {
+            owner:    saved.owner    || def.owner,
+            repo:     saved.repo     || def.repo,
+            branch:   saved.branch   || def.branch,
+            workflow: saved.workflow || def.workflow,
+            token:    saved.token    || '',
+          };
+        }
+      } catch {}
+      return def;
+    }
+
+    function saveConfig(cfg) {
+      state.config = cfg;
+      localStorage.setItem(STORAGE_KEYS.CFG, JSON.stringify(cfg));
+      updateRepoAndTokenUI();
+    }
+
+    function loadWatchlist() {
+      try {
+        const arr = JSON.parse(localStorage.getItem(STORAGE_KEYS.WATCH) || '[]');
+        return new Set(Array.isArray(arr) ? arr : []);
+      } catch {
+        return new Set();
+      }
+    }
+
+    function saveWatchlist() {
+      localStorage.setItem(STORAGE_KEYS.WATCH, JSON.stringify(Array.from(state.watchlist)));
+      updateWatchlistUI();
+    }
+
+    // =========================================================================
+    // 2. 全域狀態管理
+    // =========================================================================
+    const state = {
+      config: loadConfig(),
+      watchlist: loadWatchlist(),
+      activeTab: 'COMPARE',
+      selectedFile: null,      // null = LATEST
+      viewMode: 'BOTH',        // BOTH | RANK | PROB
+      searchQuery: '',
+      maxPrice: 'ALL',
+      minVol: 'ALL',
+      minVolRatio: 'ALL',
+      pos60Filter: 'ALL',      // ALL | HIGH | MID | LOW
+      onlyWatchlist: false,
+      sortKey: 'Avg_Rank_3',
+      sortDir: 'asc',
+      pageSize: 50,
+      currentPage: 1,
+
+      commitInfo: null,
+      syncMode: 'INIT',        // SHA_PUBLIC | API_PRIVATE | PAGES_REL | LOCAL | DEMO | ERROR
+      rawRows: [],
+      filteredRows: [],
+      cache: {},
+      historyCache: {},
+
+      pollTimer: null,
+      countdownTimer: null,
+      countdownSec: 15,
+    };
+
+    function getActiveMeta() {
+      return TABS[state.activeTab];
+    }
+
+    function getActivePath() {
+      const meta = getActiveMeta();
+      const fname = state.selectedFile || meta.latestFile;
+      return `${meta.folder}/${fname}`;
+    }
+
+    function formatTaipeiTime(isoStr) {
+      if (!isoStr) return '--/-- --:-- CST';
+      try {
+        const d = new Date(isoStr);
+        const fmt = new Intl.DateTimeFormat('zh-TW', {
+          timeZone: 'Asia/Taipei',
+          month: '2-digit',
+          day: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: false,
+        });
+        return `${fmt.format(d)} CST`;
+      } catch {
+        return isoStr;
+      }
+    }
+
+    // UTF-8 安全的 Base64 解碼（供 Private 倉庫 Contents API 使用）
+    function decodeBase64UTF8(b64) {
+      const cleaned = String(b64 || '').replace(/\s/g, '');
+      const binStr = atob(cleaned);
+      const bytes = new Uint8Array(binStr.length);
+      for (let i = 0; i < binStr.length; i++) {
+        bytes[i] = binStr.charCodeAt(i);
+      }
+      return new TextDecoder('utf-8').decode(bytes);
+    }
+
+    // =========================================================================
+    // 3. Vanilla JS CSV 解析器
+    // =========================================================================
+    function parseCSV(text) {
+      const clean = String(text || '').replace(/^\uFEFF/, '').trim();
+      if (!clean) return [];
+      const rows = [];
+      let row = [], field = '', inQuotes = false;
+
+      for (let i = 0; i < clean.length; i++) {
+        const ch = clean[i], next = clean[i + 1];
+        if (inQuotes) {
+          if (ch === '"' && next === '"') { field += '"'; i++; }
+          else if (ch === '"') { inQuotes = false; }
+          else { field += ch; }
+        } else {
+          if (ch === '"') { inQuotes = true; }
+          else if (ch === ',') { row.push(field.trim()); field = ''; }
+          else if (ch === '\r' && next === '\n') { row.push(field.trim()); rows.push(row); row = []; field = ''; i++; }
+          else if (ch === '\n' || ch === '\r') { row.push(field.trim()); rows.push(row); row = []; field = ''; }
+          else { field += ch; }
+        }
+      }
+      if (field.length > 0 || row.length > 0) { row.push(field.trim()); rows.push(row); }
+      if (rows.length < 2) return [];
+
+      const headers = rows[0];
+      const strCols = new Set(['Ticker', 'Data_Date']);
+      return rows.slice(1)
+        .filter(cols => cols.length >= 2 && cols.some(v => v !== ''))
+        .map(cols => {
+          const obj = {};
+          headers.forEach((h, idx) => {
+            const val = cols[idx] ?? '';
+            if (strCols.has(h)) {
+              obj[h] = val;
+            } else {
+              const num = Number(val);
+              obj[h] = (val !== '' && !Number.isNaN(num)) ? num : val;
+            }
+          });
+          return obj;
+        });
+    }
+
+    // =========================================================================
+    // 4. 三層防快取 SHA 鎖定即時同步引擎
+    // =========================================================================
+    async function fetchLatestCommitInfo() {
+      const { owner, repo, branch, token } = state.config;
+      const url = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/commits/${encodeURIComponent(branch)}?t=${Date.now()}`;
+      const headers = { 'Accept': 'application/vnd.github+json' };
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+
+      const res = await fetch(url, { headers, cache: 'no-store' });
+      if (!res.ok) {
+        const err = new Error(`HTTP ${res.status}`);
+        err.status = res.status;
+        throw err;
+      }
+      const data = await res.json();
+      const sha = data.sha;
+      const dt = data.commit?.committer?.date || data.commit?.author?.date || '';
+      return {
+        sha,
+        shortSha: sha ? sha.slice(0, 7) : '-------',
+        dateStr: formatTaipeiTime(dt),
+        message: (data.commit?.message || '').split('\n')[0],
+      };
+    }
+
+    async function fetchCSVWithThreeTiers(relPath, forceCommitRefresh = false) {
+      const { owner, repo, branch, token } = state.config;
+      const logs = [];
+      let primaryStatus = null;
+
+      // Tier 1: GitHub Commit SHA 鎖定直連 (繞過 Pages 未重建與 CDN 快取)
+      try {
+        let cInfo = state.commitInfo;
+        if (forceCommitRefresh || !cInfo || !cInfo.sha) {
+          cInfo = await fetchLatestCommitInfo();
+          state.commitInfo = cInfo;
+        }
+
+        if (token) {
+          // Private 倉庫：透過 GitHub Contents API + UTF-8 Base64 解碼直連
+          const apiUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${relPath}?ref=${cInfo.sha}&t=${Date.now()}`;
+          const res = await fetch(apiUrl, {
+            headers: {
+              'Accept': 'application/vnd.github+json',
+              'Authorization': `Bearer ${token}`,
+            },
+            cache: 'no-store',
+          });
+          if (!res.ok) {
+            const e = new Error(`HTTP ${res.status}`);
+            e.status = res.status;
+            throw e;
+          }
+          const json = await res.json();
+          if (!json.content) throw new Error('Contents API 未回傳 Base64 內容');
+          const text = decodeBase64UTF8(json.content);
+          return { text, syncMode: 'API_PRIVATE', commitInfo: cInfo };
+        } else {
+          // 公開倉庫：鎖定 40 碼 SHA 直連 raw.githubusercontent.com
+          const rawUrl = `https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${cInfo.sha}/${relPath}?t=${Date.now()}`;
+          const res = await fetch(rawUrl, { cache: 'no-store' });
+          if (!res.ok) {
+            const e = new Error(`HTTP ${res.status}`);
+            e.status = res.status;
+            throw e;
+          }
+          const text = await res.text();
+          if (text.trim().startsWith('<!DOCTYPE') || text.trim().startsWith('<html')) {
+            throw new Error('回傳非 CSV 內容');
+          }
+          return { text, syncMode: 'SHA_PUBLIC', commitInfo: cInfo };
+        }
+      } catch (err) {
+        primaryStatus = err.status || null;
+        logs.push(`Tier 1 (GitHub API / SHA 鎖定直連) 失敗：${err.message}`);
+      }
+
+      // Tier 2: 同網域相對路徑 ./outputs/... + cache: no-store
+      try {
+        const relUrl = `./${relPath}?t=${Date.now()}`;
+        const res = await fetch(relUrl, { cache: 'no-store' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const text = await res.text();
+        if (text.trim().startsWith('<!DOCTYPE') || text.trim().startsWith('<html')) {
+          throw new Error('回傳 HTML 而非 CSV');
+        }
+        return { text, syncMode: 'PAGES_REL', commitInfo: state.commitInfo };
+      } catch (err) {
+        logs.push(`Tier 2 (相對路徑 ./${relPath}) 失敗：${err.message}`);
+      }
+
+      const finalErr = new Error('無法取得最新飆股 CSV');
+      finalErr.tierLogs = logs;
+      finalErr.primaryStatus = primaryStatus;
+      throw finalErr;
+    }
+
+    async function loadCurrentDataset(forceRefresh = false) {
+      const relPath = getActivePath();
+      const spinIcon = document.getElementById('icon-force-refresh');
+      spinIcon.classList.add('animate-spin');
+      hideDiagnosticPanel();
+      document.getElementById('demo-mode-pill').classList.add('hidden');
+      document.getElementById('demo-mode-pill').classList.remove('inline-flex');
+
+      try {
+        if (!forceRefresh && state.cache[relPath]) {
+          const c = state.cache[relPath];
+          state.rawRows = c.rows;
+          state.syncMode = c.syncMode;
+          state.commitInfo = c.commitInfo;
+        } else {
+          const result = await fetchCSVWithThreeTiers(relPath, forceRefresh);
+          const rows = parseCSV(result.text);
+          if (rows.length === 0) {
+            const e = new Error('CSV 存在但解析出 0 筆有效數據');
+            e.tierLogs = [`讀取 ${relPath} 成功，但無資料列`];
+            throw e;
+          }
+          state.rawRows = rows;
+          state.syncMode = result.syncMode;
+          state.commitInfo = result.commitInfo;
+          state.cache[relPath] = { rows, syncMode: result.syncMode, commitInfo: result.commitInfo };
+        }
+
+        // 背景預載共識總表，讓單模型分頁點擊個股時仍可開啟完整 3 模型深度透視
+        const cmpPath = `${TABS.COMPARE.folder}/${TABS.COMPARE.latestFile}`;
+        if (state.activeTab !== 'COMPARE' && !state.cache[cmpPath]) {
+          prefetchCompareSilently(cmpPath);
+        }
+
+        // 同步更新歷史快照下拉選單
+        loadHistoryDropdownOptions(forceRefresh);
+
+        updateSyncHeader();
+        resetDefaultSort();
+        applyFiltersAndRender();
+
+        if (forceRefresh) {
+          const shaText = state.commitInfo?.shortSha || 'LOCAL';
+          showToast(`✅ 同步完成｜${state.rawRows.length} 檔｜交易日 ${state.rawRows[0]?.Data_Date || '--'}｜SHA ${shaText}`);
+        }
+      } catch (err) {
+        state.rawRows = [];
+        state.filteredRows = [];
+        state.syncMode = 'ERROR';
+        updateSyncHeader();
+        showDiagnosticPanel(err, relPath);
+        renderTabsUI();
+        renderKPIs();
+        renderTop5Cards();
+        renderTable();
+      } finally {
+        spinIcon.classList.remove('animate-spin');
+      }
+    }
+
+    async function prefetchCompareSilently(cmpPath) {
+      try {
+        const res = await fetchCSVWithThreeTiers(cmpPath, false);
+        const rows = parseCSV(res.text);
+        if (rows.length) state.cache[cmpPath] = { rows, syncMode: res.syncMode, commitInfo: res.commitInfo };
+      } catch {}
+    }
+
+    // 掃描當前分頁資料夾下的歷史快照清單
+    async function loadHistoryDropdownOptions(force = false) {
+      const meta = getActiveMeta();
+      const sel = document.getElementById('select-history-snapshot');
+      const folder = meta.folder;
+
+      const renderOptions = (files) => {
+        const dated = files
+          .filter(f => f.name.endsWith('.csv') && f.name !== meta.latestFile)
+          .sort((a, b) => b.name.localeCompare(a.name));
+
+        sel.innerHTML = `<option value="LATEST" class="bg-[#0b100e] text-white">最新 (LATEST)</option>` +
+          dated.map(f => {
+            const m = f.name.match(/\d{4}-\d{2}-\d{2}/);
+            const label = m ? `快照 ${m[0]}` : f.name;
+            return `<option value="${escapeHtml(f.name)}" class="bg-[#0b100e] text-slate-200">${escapeHtml(label)}</option>`;
+          }).join('');
+        sel.value = state.selectedFile || 'LATEST';
+      };
+
+      if (!force && state.historyCache[folder]) {
+        renderOptions(state.historyCache[folder]);
+        return;
+      }
+
+      const { owner, repo, branch, token } = state.config;
+      const ref = state.commitInfo?.sha || branch;
+      const url = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${folder}?ref=${encodeURIComponent(ref)}&t=${Date.now()}`;
+      const headers = { 'Accept': 'application/vnd.github+json' };
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+
+      try {
+        const res = await fetch(url, { headers, cache: 'no-store' });
+        if (!res.ok) return;
+        const files = await res.json();
+        if (Array.isArray(files)) {
+          state.historyCache[folder] = files;
+          renderOptions(files);
+        }
+      } catch {}
+    }
+
+    function showDiagnosticPanel(err, relPath) {
+      const panel = document.getElementById('error-diagnostic-panel');
+      const title = document.getElementById('diag-title');
+      const summary = document.getElementById('diag-summary');
+      const details = document.getElementById('diag-details');
+      const st = err.primaryStatus;
+      const hasToken = Boolean(state.config.token);
+
+      if (st === 404 && !hasToken) {
+        title.textContent = 'HTTP 404：私人倉庫需要填入 GitHub Token 才能讀取最新飆股數據';
+        summary.innerHTML = `無法匿名存取 <code class="rounded bg-[#16211d] px-1 text-[#00e599]">${escapeHtml(state.config.owner)}/${escapeHtml(state.config.repo)}</code>。請點右側「🔑 開啟連線設定」貼上 Token；或先點「🧪 載入離線示範預覽」體驗介面。`;
+      } else if (st === 401) {
+        title.textContent = 'HTTP 401：GitHub Token 驗證失敗或已過期';
+        summary.textContent = '請重新確認 Fine-grained Token 是否有效，並已勾選 tw-rocket-stock-radar 的 Contents (Read-only) 權限。';
+      } else if (st === 403) {
+        title.textContent = 'HTTP 403：GitHub API 匿名存取達每小時上限';
+        summary.textContent = '填入免費 GitHub Token 可將額度提升至每小時 5,000 次並啟用 SHA 鎖定直連。';
+      } else {
+        title.textContent = `無法自動取得最新 CSV（${relPath}）`;
+        summary.textContent = '請確認後端 Action (daily_rocket.yml) 已成功產出 CSV，或使用右側「📂 匯入本機 CSV」/「🧪 載入離線示範預覽」。';
+      }
+
+      const logs = err.tierLogs?.length ? err.tierLogs : [err.message];
+      details.innerHTML = logs.map(l => `<div>• ${escapeHtml(l)}</div>`).join('');
+      panel.classList.remove('hidden');
+    }
+
+    function hideDiagnosticPanel() {
+      document.getElementById('error-diagnostic-panel').classList.add('hidden');
+    }
+
+    // 僅由使用者手動點擊按鈕才會觸發的「離線示範預覽」
+    function loadOfflineDemoData() {
+      const demoCompare = [
+        { Avg_Rank_3: 2.3, Ticker: '3231.TW', Data_Date: '2026-12-03', Close: 118.50, Volume_Lot: 42810.5, Ret_5D_Pct: 4.87, Vol_Ratio_20D: 2.65, Pos_60D_Pct: 92.4, Rank_GLM: 4, Rank_RF: 2, Rank_XGB: 1, Prob_GLM: 0.2814, Prob_RF: 0.6420, Prob_XGB: 0.4125 },
+        { Avg_Rank_3: 4.7, Ticker: '2382.TW', Data_Date: '2026-12-03', Close: 294.00, Volume_Lot: 18920.0, Ret_5D_Pct: 3.16, Vol_Ratio_20D: 1.92, Pos_60D_Pct: 86.1, Rank_GLM: 6, Rank_RF: 5, Rank_XGB: 3, Prob_GLM: 0.2640, Prob_RF: 0.6180, Prob_XGB: 0.3890 },
+        { Avg_Rank_3: 6.0, Ticker: '1519.TW', Data_Date: '2026-12-03', Close: 642.00, Volume_Lot: 8450.2,  Ret_5D_Pct: 6.12, Vol_Ratio_20D: 3.18, Pos_60D_Pct: 95.8, Rank_GLM: 9, Rank_RF: 7, Rank_XGB: 2, Prob_GLM: 0.2495, Prob_RF: 0.5940, Prob_XGB: 0.3982 },
+        { Avg_Rank_3: 8.3, Ticker: '2603.TW', Data_Date: '2026-12-03', Close: 215.50, Volume_Lot: 31204.0, Ret_5D_Pct: 2.38, Vol_Ratio_20D: 1.64, Pos_60D_Pct: 74.5, Rank_GLM: 5, Rank_RF: 11, Rank_XGB: 9, Prob_GLM: 0.2712, Prob_RF: 0.5710, Prob_XGB: 0.3410 },
+        { Avg_Rank_3: 11.0, Ticker: '3017.TW', Data_Date: '2026-12-03', Close: 528.00, Volume_Lot: 6120.8, Ret_5D_Pct: -1.12, Vol_Ratio_20D: 1.48, Pos_60D_Pct: 61.2, Rank_GLM: 14, Rank_RF: 12, Rank_XGB: 7, Prob_GLM: 0.2280, Prob_RF: 0.5620, Prob_XGB: 0.3520 },
+        { Avg_Rank_3: 15.7, Ticker: '2317.TW', Data_Date: '2026-12-03', Close: 204.50, Volume_Lot: 54100.0, Ret_5D_Pct: 1.74, Vol_Ratio_20D: 1.35, Pos_60D_Pct: 68.9, Rank_GLM: 12, Rank_RF: 19, Rank_XGB: 16, Prob_GLM: 0.2310, Prob_RF: 0.5310, Prob_XGB: 0.3120 },
+        { Avg_Rank_3: 22.0, Ticker: '2454.TW', Data_Date: '2026-12-03', Close: 1320.00, Volume_Lot: 7820.4, Ret_5D_Pct: -2.45, Vol_Ratio_20D: 1.12, Pos_60D_Pct: 36.4, Rank_GLM: 28, Rank_RF: 20, Rank_XGB: 18, Prob_GLM: 0.1940, Prob_RF: 0.5250, Prob_XGB: 0.3015 },
+        { Avg_Rank_3: 26.3, Ticker: '6669.TW', Data_Date: '2026-12-03', Close: 2180.00, Volume_Lot: 1950.0, Ret_5D_Pct: 8.45, Vol_Ratio_20D: 2.85, Pos_60D_Pct: 98.2, Rank_GLM: 31, Rank_RF: 26, Rank_XGB: 22, Prob_GLM: 0.1880, Prob_RF: 0.5110, Prob_XGB: 0.2940 },
+      ];
+      hideDiagnosticPanel();
+      state.activeTab = 'COMPARE';
+      state.selectedFile = null;
+      state.rawRows = demoCompare;
+      state.syncMode = 'DEMO';
+      document.getElementById('demo-mode-pill').classList.remove('hidden');
+      document.getElementById('demo-mode-pill').classList.add('inline-flex');
+      updateSyncHeader();
+      resetDefaultSort();
+      applyFiltersAndRender();
+      showToast('🧪 已載入離線示範預覽數據（非真實盤後結果）');
+    }
+
+    // =========================================================================
+    // 5. 遠端觸發 Action (daily_rocket.yml) + 15 秒狀態輪詢
+    // =========================================================================
+    async function triggerRemoteAction() {
+      const { owner, repo, branch, workflow, token } = state.config;
+      if (!token) {
+        showToast('⚠️ 遠端觸發需要 GitHub Token，已開啟設定視窗');
+        openSettingsModal(true);
+        return;
+      }
+
+      const btn = document.getElementById('btn-trigger-action');
+      btn.disabled = true;
+      btn.classList.add('opacity-60');
+
+      try {
+        let prevRunId = null;
+        try {
+          const pRes = await fetch(
+            `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/actions/workflows/${encodeURIComponent(workflow)}/runs?per_page=1&t=${Date.now()}`,
+            { headers: { 'Authorization': `Bearer ${token}`, 'Accept': 'application/vnd.github+json' }, cache: 'no-store' }
+          );
+          if (pRes.ok) {
+            const pJson = await pRes.json();
+            prevRunId = pJson.workflow_runs?.[0]?.id || null;
+          }
+        } catch {}
+
+        const res = await fetch(
+          `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/actions/workflows/${encodeURIComponent(workflow)}/dispatches`,
+          {
+            method: 'POST',
+            headers: {
+              'Authorization': `Bearer ${token}`,
+              'Accept': 'application/vnd.github+json',
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ ref: branch }),
+          }
+        );
+
+        if (res.status === 204 || res.ok) {
+          showToast(`🚀 已遠端觸發 ${workflow}！開始每 15 秒追蹤執行進度`);
+          startActionPolling(prevRunId);
+        } else {
+          const txt = await res.text();
+          throw new Error(`HTTP ${res.status}（請確認 Token 具備 Actions: Read & Write 權限）${txt.slice(0, 80)}`);
+        }
+      } catch (err) {
+        showToast(`❌ 觸發失敗：${err.message}`, 5000);
+      } finally {
+        btn.disabled = false;
+        btn.classList.remove('opacity-60');
+      }
+    }
+
+    function startActionPolling(prevRunId) {
+      stopActionPolling();
+      const banner = document.getElementById('action-poll-banner');
+      const textEl = document.getElementById('action-poll-text');
+      const linkEl = document.getElementById('action-poll-link');
+      const cdEl   = document.getElementById('action-poll-countdown');
+
+      banner.classList.remove('hidden');
+      textEl.textContent = `已送出 ${state.config.workflow} 掃描請求，等待雲端主機啟動 (queued)...`;
+      linkEl.classList.add('hidden');
+      state.countdownSec = 15;
+      cdEl.textContent = '15s 後檢查';
+
+      const pollOnce = async () => {
+        const { owner, repo, workflow, token } = state.config;
+        try {
+          const res = await fetch(
+            `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/actions/workflows/${encodeURIComponent(workflow)}/runs?per_page=1&t=${Date.now()}`,
+            { headers: { 'Authorization': `Bearer ${token}`, 'Accept': 'application/vnd.github+json' }, cache: 'no-store' }
+          );
+          if (!res.ok) return;
+          const data = await res.json();
+          const run = data.workflow_runs?.[0];
+          if (!run || (prevRunId && run.id === prevRunId)) return;
+
+          linkEl.href = run.html_url;
+          linkEl.classList.remove('hidden');
+
+          if (run.status === 'queued') {
+            textEl.textContent = `⏳ 任務 #${run.run_number} 排隊中 (queued)...`;
+          } else if (run.status === 'in_progress') {
+            textEl.textContent = `⚙️ 任務 #${run.run_number} 正在雲端掃描純台股飆股雷達 (in_progress)...`;
+          } else if (run.status === 'completed') {
+            stopActionPolling();
+            banner.classList.add('hidden');
+            if (run.conclusion === 'success') {
+              showToast(`🎉 任務 #${run.run_number} 掃描完成！自動鎖定最新 SHA 同步數據...`, 4500);
+              state.cache = {};
+              state.historyCache = {};
+              state.commitInfo = null;
+              state.selectedFile = null;
+              loadCurrentDataset(true);
+            } else {
+              showToast(`❌ 任務 #${run.run_number} 結束但狀態為 ${run.conclusion}`, 6000);
+            }
+          }
+        } catch {}
+      };
+
+      setTimeout(pollOnce, 6000);
+      state.pollTimer = setInterval(pollOnce, 15000);
+      state.countdownTimer = setInterval(() => {
+        state.countdownSec = state.countdownSec <= 1 ? 15 : state.countdownSec - 1;
+        cdEl.textContent = `${state.countdownSec}s 後檢查`;
+      }, 1000);
+    }
+
+    function stopActionPolling() {
+      if (state.pollTimer) { clearInterval(state.pollTimer); state.pollTimer = null; }
+      if (state.countdownTimer) { clearInterval(state.countdownTimer); state.countdownTimer = null; }
+    }
+
+    // =========================================================================
+    // 6. 篩選、排序與畫面渲染
+    // =========================================================================
+    function resetDefaultSort() {
+      const meta = getActiveMeta();
+      state.sortKey = meta.isCompare ? 'Avg_Rank_3' : 'Rank';
+      state.sortDir = 'asc';
+      state.currentPage = 1;
+    }
+
+    function applyFiltersAndRender() {
+      const q = state.searchQuery.trim().toUpperCase();
+      const maxP = state.maxPrice === 'ALL' ? Infinity : Number(state.maxPrice);
+      const minV = state.minVol === 'ALL' ? 0 : Number(state.minVol);
+      const minVR = state.minVolRatio === 'ALL' ? 0 : Number(state.minVolRatio);
+
+      let list = state.rawRows.filter(r => {
+        if (q && !String(r.Ticker || '').toUpperCase().includes(q)) return false;
+        if (state.onlyWatchlist && !state.watchlist.has(r.Ticker)) return false;
+        if (Number(r.Close) > maxP) return false;
+        if (Number(r.Volume_Lot || 0) < minV) return false;
+        if (Number(r.Vol_Ratio_20D || 0) < minVR) return false;
+
+        const pos = Number(r.Pos_60D_Pct || 0);
+        if (state.pos60Filter === 'HIGH' && pos < 80) return false;
+        if (state.pos60Filter === 'MID'  && (pos < 40 || pos >= 80)) return false;
+        if (state.pos60Filter === 'LOW'  && pos >= 40) return false;
+        return true;
+      });
+
+      const { sortKey, sortDir } = state;
+      const mult = sortDir === 'asc' ? 1 : -1;
+      list.sort((a, b) => {
+        const va = a[sortKey], vb = b[sortKey];
+        if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * mult;
+        return String(va ?? '').localeCompare(String(vb ?? '')) * mult;
+      });
+
+      state.filteredRows = list;
+      const totalPages = state.pageSize === 'ALL' ? 1 : Math.max(1, Math.ceil(list.length / Number(state.pageSize)));
+      if (state.currentPage > totalPages) state.currentPage = totalPages;
+
+      renderTabsUI();
+      renderKPIs();
+      renderTop5Cards();
+      renderTable();
+    }
+
+    function updateRepoAndTokenUI() {
+      document.getElementById('repo-pill').textContent = `${state.config.owner}/${state.config.repo}`;
+      const dot = document.getElementById('token-status-dot');
+      dot.className = state.config.token ? 'h-2 w-2 rounded-full bg-[#00e599]' : 'h-2 w-2 rounded-full bg-slate-500';
+      dot.title = state.config.token ? '已設定 GitHub Token' : '未設定 Token';
+    }
+
+    function updateWatchlistUI() {
+      document.getElementById('watchlist-count').textContent = state.watchlist.size;
+      const btn = document.getElementById('btn-watchlist-only');
+      btn.className = state.onlyWatchlist
+        ? 'inline-flex items-center gap-1.5 rounded-lg border border-[#b8ff2c] bg-[#b8ff2c]/15 px-3.5 py-2 text-xs font-bold text-[#b8ff2c] transition'
+        : 'inline-flex items-center gap-1.5 rounded-lg border border-[#1f2e28] bg-[#060908] px-3.5 py-2 text-xs font-medium text-slate-300 transition hover:border-[#b8ff2c]/60 hover:text-[#b8ff2c]';
+    }
+
+    function updateSyncHeader() {
+      const badge = document.getElementById('sync-mode-badge');
+      const dot   = document.getElementById('sync-dot');
+      const text  = document.getElementById('sync-mode-text');
+      const shaEl = document.getElementById('sync-sha');
+      const tmEl  = document.getElementById('sync-commit-time');
+      const dtEl  = document.getElementById('sync-data-date');
+      const cntEl = document.getElementById('sync-row-count');
+
+      const map = {
+        SHA_PUBLIC:  { t: 'SHA 直連',   d: 'bg-[#00e599]', c: 'border-[#00e599]/40 bg-[#00e599]/10 text-[#00e599]' },
+        API_PRIVATE: { t: 'API 直連',   d: 'bg-[#b8ff2c]', c: 'border-[#b8ff2c]/40 bg-[#b8ff2c]/10 text-[#b8ff2c]' },
+        PAGES_REL:   { t: '相對路徑',   d: 'bg-[#38bdf8]', c: 'border-[#38bdf8]/40 bg-[#38bdf8]/10 text-[#7dd3fc]' },
+        LOCAL:       { t: '本機匯入',   d: 'bg-purple-400', c: 'border-purple-500/40 bg-purple-500/10 text-purple-200' },
+        DEMO:        { t: '示範預覽',   d: 'bg-[#38bdf8]', c: 'border-[#38bdf8]/40 bg-[#38bdf8]/10 text-[#7dd3fc]' },
+        ERROR:       { t: '連線異常',   d: 'bg-[#ff6b2b]', c: 'border-[#ff6b2b]/50 bg-[#ff6b2b]/15 text-[#ff9d70]' },
+      };
+      const m = map[state.syncMode] || { t: 'SYNCING', d: 'bg-[#00e599] animate-pulse', c: 'border-[#1f2e28] bg-[#0b100e] text-slate-300' };
+      badge.className = `inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-mono text-[11px] font-bold ${m.c}`;
+      dot.className = `h-2 w-2 rounded-full ${m.d}`;
+      text.textContent = m.t;
+
+      if (state.commitInfo && state.syncMode !== 'LOCAL' && state.syncMode !== 'DEMO') {
+        shaEl.textContent = state.commitInfo.shortSha;
+        tmEl.textContent = state.commitInfo.dateStr;
+      } else {
+        shaEl.textContent = state.syncMode === 'DEMO' ? 'DEMO' : (state.syncMode === 'LOCAL' ? 'LOCAL' : '-------');
+        tmEl.textContent = state.syncMode === 'DEMO' ? '離線預覽' : '--/-- --:-- CST';
+      }
+
+      dtEl.textContent = state.rawRows[0]?.Data_Date || '--';
+      cntEl.textContent = `${state.rawRows.length.toLocaleString()} 檔`;
+    }
+
+    function renderTabsUI() {
+      const meta = getActiveMeta();
+      document.querySelectorAll('.view-tab').forEach(btn => {
+        const active = btn.dataset.tab === state.activeTab;
+        btn.className = active
+          ? 'view-tab rounded-lg bg-[#00e599] px-3.5 py-2 text-xs font-extrabold text-[#060908] shadow-md shadow-[#00e599]/25 transition sm:text-sm'
+          : 'view-tab rounded-lg bg-transparent px-3.5 py-2 text-xs font-semibold text-slate-400 transition hover:bg-[#16211d] hover:text-white sm:text-sm';
+      });
+
+      document.getElementById('compare-view-toggle').classList.toggle('hidden', !meta.isCompare);
+      document.querySelectorAll('.vmode-btn').forEach(btn => {
+        const active = btn.dataset.vmode === state.viewMode;
+        btn.className = active
+          ? 'vmode-btn rounded bg-[#16211d] px-3 py-1 font-bold text-[#00e599] transition'
+          : 'vmode-btn rounded px-3 py-1 font-medium text-slate-400 transition hover:text-white';
+      });
+    }
+
+    // 台股漲跌色：正報酬亮珊瑚紅 ▲、負報酬薄荷青綠 ▼
+    function ret5dBadgeHTML(val) {
+      const n = Number(val || 0);
+      if (n > 0) {
+        return `<span class="inline-flex items-center rounded bg-[#ff5c72]/15 px-1.5 py-0.5 font-mono text-[11px] font-bold text-[#ff5c72] tabular-nums">▲+${n.toFixed(2)}%</span>`;
+      }
+      if (n < 0) {
+        return `<span class="inline-flex items-center rounded bg-[#34d399]/15 px-1.5 py-0.5 font-mono text-[11px] font-bold text-[#34d399] tabular-nums">▼${n.toFixed(2)}%</span>`;
+      }
+      return `<span class="font-mono text-[11px] text-slate-400">0.00%</span>`;
+    }
+
+    function volRatioHTML(val) {
+      const n = Number(val || 0);
+      if (n >= 2.0) return `<span class="rounded bg-[#ff6b2b]/20 px-1.5 py-0.5 font-mono text-[11px] font-extrabold text-[#ff6b2b]">🔥 ${n.toFixed(2)}x</span>`;
+      if (n >= 1.5) return `<span class="font-mono text-xs font-bold text-[#b8ff2c]">${n.toFixed(2)}x</span>`;
+      return `<span class="font-mono text-xs text-slate-400">${n.toFixed(2)}x</span>`;
+    }
+
+    function renderKPIs() {
+      const meta = getActiveMeta();
+      const rows = state.rawRows;
+
+      document.getElementById('kpi-data-date').textContent = rows[0]?.Data_Date || '--';
+      document.getElementById('kpi-sha-chip').textContent = `SHA ${state.commitInfo?.shortSha || (state.syncMode === 'DEMO' ? 'DEMO' : '-------')}`;
+      document.getElementById('kpi-date-sub').textContent = state.selectedFile ? `快照：${state.selectedFile}` : '每日 15:05 CST 自動掃描';
+
+      document.getElementById('kpi-total-count').textContent = rows.length ? `${rows.length.toLocaleString()} 檔` : '-- 檔';
+      document.getElementById('kpi-total-sub').textContent = `篩選後 ${state.filteredRows.length} 檔｜近 20 日均量 > 500 張`;
+
+      const top1Card = document.getElementById('kpi-top1-card');
+      if (!rows.length) {
+        document.getElementById('kpi-ignition-count').textContent = '-- 檔';
+        document.getElementById('kpi-top1-ticker').textContent = '--';
+        document.getElementById('kpi-top1-price').textContent = '';
+        document.getElementById('kpi-top1-volratio').textContent = '--x 量';
+        document.getElementById('kpi-top1-meta').textContent = '尚無數據';
+        top1Card.onclick = null;
+        return;
+      }
+
+      if (meta.isCompare) {
+        const sorted = [...rows].sort((a, b) => a.Avg_Rank_3 - b.Avg_Rank_3);
+        const top1 = sorted[0];
+        const igCount = rows.filter(r =>
+          Number(r.Avg_Rank_3) <= 25 || (Number(r.Vol_Ratio_20D) >= 1.5 && Number(r.Rank_XGB) <= 30)
+        ).length;
+
+        document.getElementById('kpi-ignition-count').textContent = `${igCount} 檔`;
+        document.getElementById('kpi-top1-ticker').textContent = top1.Ticker;
+        document.getElementById('kpi-top1-price').textContent = `$${Number(top1.Close).toFixed(2)}`;
+        document.getElementById('kpi-top1-volratio').textContent = `🔥 ${Number(top1.Vol_Ratio_20D).toFixed(2)}x`;
+        document.getElementById('kpi-top1-meta').textContent = `均名次 #${Number(top1.Avg_Rank_3).toFixed(1)}｜60日位階 ${Number(top1.Pos_60D_Pct).toFixed(1)}%`;
+        top1Card.onclick = () => openDetailModal(top1.Ticker);
+      } else {
+        const sorted = [...rows].sort((a, b) => a.Rank - b.Rank);
+        const top1 = sorted[0];
+        const igCount = rows.filter(r => Number(r.Rank) <= 25 && Number(r.Vol_Ratio_20D) >= 1.5).length;
+
+        document.getElementById('kpi-ignition-count').textContent = `${igCount} 檔`;
+        document.getElementById('kpi-top1-ticker').textContent = top1.Ticker;
+        document.getElementById('kpi-top1-price').textContent = `$${Number(top1.Close).toFixed(2)}`;
+        document.getElementById('kpi-top1-volratio').textContent = `🔥 ${Number(top1.Vol_Ratio_20D).toFixed(2)}x`;
+        document.getElementById('kpi-top1-meta').textContent = `${meta.label} ${(Number(top1[meta.probCol]) * 100).toFixed(1)}%｜位階 ${Number(top1.Pos_60D_Pct).toFixed(1)}%`;
+        top1Card.onclick = () => openDetailModal(top1.Ticker);
+      }
+    }
+
+    function renderTop5Cards() {
+      const meta = getActiveMeta();
+      const grid = document.getElementById('top5-grid');
+      const titleEl = document.getElementById('top5-title');
+      const legendEl = document.getElementById('top5-legend');
+
+      if (!state.rawRows.length) {
+        grid.innerHTML = `<div class="col-span-full rounded-xl border border-dashed border-[#1f2e28] bg-[#0b100e]/60 py-8 text-center font-mono text-xs text-slate-500">WAITING FOR TELEMETRY DATA...</div>`;
+        return;
+      }
+
+      if (meta.isCompare) {
+        titleEl.innerHTML = `Top 5 火箭發射台 <span class="font-normal text-slate-400">(3 模型高共識焦點股，點擊卡片開啟遙測透視)</span>`;
+        legendEl.innerHTML = `<span class="text-[#00e599]">■ XGB 主力</span><span class="mx-1.5 text-slate-600">|</span><span class="text-[#38bdf8]">■ GLM</span><span class="mx-1.5 text-slate-600">|</span><span class="text-[#b8ff2c]">■ RF</span>`;
+
+        const top5 = [...state.rawRows].sort((a, b) => a.Avg_Rank_3 - b.Avg_Rank_3).slice(0, 5);
+        grid.innerHTML = top5.map((r, idx) => {
+          const num = String(idx + 1).padStart(2, '0');
+          const badgeCls = idx === 0
+            ? 'bg-[#00e599] text-[#060908] shadow-sm shadow-[#00e599]/50'
+            : 'bg-[#16211d] text-[#b8ff2c] border border-[#1f2e28]';
+          const starred = state.watchlist.has(r.Ticker);
+          const pXgb = (Number(r.Prob_XGB) * 100).toFixed(1);
+          const pGlm = (Number(r.Prob_GLM) * 100).toFixed(1);
+          const pRf  = (Number(r.Prob_RF)  * 100).toFixed(1);
+
+          return `
+            <div onclick="openDetailModal('${escapeHtml(r.Ticker)}')" class="hud-card group cursor-pointer rounded-xl p-4 transition hover:-translate-y-0.5 hover:border-[#00e599]/70">
+              <div class="flex items-center justify-between">
+                <span class="inline-flex items-center justify-center rounded px-1.5 py-0.5 font-mono text-xs font-extrabold ${badgeCls}">#${num}</span>
+                <span class="font-mono text-xs font-bold text-[#00e599] tabular-nums">均名次 ${Number(r.Avg_Rank_3).toFixed(1)}</span>
+              </div>
+
+              <div class="mt-2.5 flex items-baseline justify-between gap-1">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <button type="button" onclick="event.stopPropagation(); toggleWatchlist('${escapeHtml(r.Ticker)}')" class="text-base leading-none transition hover:scale-125 ${starred ? 'text-[#b8ff2c]' : 'text-slate-500 hover:text-[#b8ff2c]'}" title="自選追蹤">${starred ? '★' : '☆'}</button>
+                  <span class="truncate font-mono text-base font-extrabold text-white group-hover:text-[#00e599]">${escapeHtml(r.Ticker)}</span>
+                </div>
+                <span class="shrink-0 font-mono text-sm font-bold text-slate-200 tabular-nums">$${Number(r.Close).toFixed(2)}</span>
+              </div>
+
+              <div class="mt-1.5 flex items-center justify-between">
+                <span class="font-mono text-[10px] text-slate-500">近 5 日漲跌</span>
+                ${ret5dBadgeHTML(r.Ret_5D_Pct)}
+              </div>
+
+              <!-- 3 模型機率進度條 -->
+              <div class="mt-3 space-y-1.5">
+                <div>
+                  <div class="flex justify-between font-mono text-[10px] tabular-nums"><span class="text-[#00e599]">XGB</span><span class="font-bold text-white">${pXgb}%</span></div>
+                  <div class="mt-0.5 h-1.5 w-full overflow-hidden rounded-full bg-[#16211d]"><div class="h-full rounded-full bg-[#00e599]" style="width:${Math.min(100, Number(pXgb))}%"></div></div>
+                </div>
+                <div>
+                  <div class="flex justify-between font-mono text-[10px] tabular-nums"><span class="text-[#38bdf8]">GLM</span><span class="text-slate-200">${pGlm}%</span></div>
+                  <div class="mt-0.5 h-1.5 w-full overflow-hidden rounded-full bg-[#16211d]"><div class="h-full rounded-full bg-[#38bdf8]" style="width:${Math.min(100, Number(pGlm))}%"></div></div>
+                </div>
+                <div>
+                  <div class="flex justify-between font-mono text-[10px] tabular-nums"><span class="text-[#b8ff2c]">RF</span><span class="text-slate-200">${pRf}%</span></div>
+                  <div class="mt-0.5 h-1.5 w-full overflow-hidden rounded-full bg-[#16211d]"><div class="h-full rounded-full bg-[#b8ff2c]" style="width:${Math.min(100, Number(pRf))}%"></div></div>
+                </div>
+              </div>
+
+              <!-- 底部遙測：爆量倍數 + 60日位階 -->
+              <div class="mt-3 flex items-center justify-between border-t border-[#1f2e28] pt-2 font-mono text-[11px] tabular-nums">
+                <span class="${Number(r.Vol_Ratio_20D) >= 2 ? 'font-bold text-[#ff6b2b]' : 'text-slate-300'}">🔥 ${Number(r.Vol_Ratio_20D).toFixed(2)}x</span>
+                <span class="text-[#7dd3fc]">📍 ${Number(r.Pos_60D_Pct).toFixed(0)}%</span>
+              </div>
+            </div>
+          `;
+        }).join('');
+      } else {
+        titleEl.innerHTML = `Top 5 ${escapeHtml(meta.label)} 發射台 <span class="font-normal text-slate-400">(2026 回測 ${meta.lift} Lift)</span>`;
+        legendEl.innerHTML = `<span class="text-[#00e599]">■ 模型點火機率</span><span class="mx-1.5 text-slate-600">|</span><span class="text-[#38bdf8]">■ 60日通道位階</span>`;
+
+        const top5 = [...state.rawRows].sort((a, b) => a.Rank - b.Rank).slice(0, 5);
+        grid.innerHTML = top5.map((r, idx) => {
+          const num = String(idx + 1).padStart(2, '0');
+          const badgeCls = idx === 0 ? 'bg-[#00e599] text-[#060908]' : 'bg-[#16211d] text-[#b8ff2c] border border-[#1f2e28]';
+          const starred = state.watchlist.has(r.Ticker);
+          const pct = (Number(r[meta.probCol] || 0) * 100).toFixed(1);
+          const pos = Number(r.Pos_60D_Pct || 0).toFixed(1);
+
+          return `
+            <div onclick="openDetailModal('${escapeHtml(r.Ticker)}')" class="hud-card group cursor-pointer rounded-xl p-4 transition hover:-translate-y-0.5 hover:border-[#00e599]/70">
+              <div class="flex items-center justify-between">
+                <span class="inline-flex items-center justify-center rounded px-1.5 py-0.5 font-mono text-xs font-extrabold ${badgeCls}">#${num}</span>
+                ${ret5dBadgeHTML(r.Ret_5D_Pct)}
+              </div>
+
+              <div class="mt-2.5 flex items-baseline justify-between gap-1">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <button type="button" onclick="event.stopPropagation(); toggleWatchlist('${escapeHtml(r.Ticker)}')" class="text-base leading-none ${starred ? 'text-[#b8ff2c]' : 'text-slate-500 hover:text-[#b8ff2c]'}">${starred ? '★' : '☆'}</button>
+                  <span class="truncate font-mono text-base font-extrabold text-white group-hover:text-[#00e599]">${escapeHtml(r.Ticker)}</span>
+                </div>
+                <span class="shrink-0 font-mono text-sm font-bold text-slate-200 tabular-nums">$${Number(r.Close).toFixed(2)}</span>
+              </div>
+
+              <div class="mt-3.5 space-y-2.5">
+                <div>
+                  <div class="flex justify-between font-mono text-[11px] tabular-nums"><span class="text-[#00e599]">點火機率</span><span class="font-extrabold text-white">${pct}%</span></div>
+                  <div class="mt-1 h-2 w-full overflow-hidden rounded-full bg-[#16211d]"><div class="h-full rounded-full bg-[#00e599]" style="width:${Math.min(100, Number(pct))}%"></div></div>
+                </div>
+                <div>
+                  <div class="flex justify-between font-mono text-[11px] tabular-nums"><span class="text-[#38bdf8]">60日位階</span><span class="text-slate-200">${pos}%</span></div>
+                  <div class="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[#16211d]"><div class="h-full rounded-full bg-[#38bdf8]" style="width:${Math.min(100, Number(pos))}%"></div></div>
+                </div>
+              </div>
+
+              <div class="mt-3 flex items-center justify-between border-t border-[#1f2e28] pt-2 font-mono text-[11px] tabular-nums">
+                <span class="${Number(r.Vol_Ratio_20D) >= 2 ? 'font-bold text-[#ff6b2b]' : 'text-slate-300'}">🔥 ${Number(r.Vol_Ratio_20D).toFixed(2)}x</span>
+                <span class="text-slate-400">${Number(r.Volume_Lot).toLocaleString()} 張</span>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    function rankBadgeHTML(rank, isFloat = false) {
+      const n = Number(rank);
+      const label = isFloat ? n.toFixed(1) : `#${n}`;
+      if (n <= 10) return `<span class="inline-flex rounded border border-[#00e599]/50 bg-[#00e599]/15 px-1.5 py-0.5 font-mono text-[11px] font-extrabold text-[#00e599]">${label}</span>`;
+      if (n <= 25) return `<span class="inline-flex rounded border border-[#b8ff2c]/40 bg-[#b8ff2c]/10 px-1.5 py-0.5 font-mono text-[11px] font-bold text-[#b8ff2c]">${label}</span>`;
+      return `<span class="font-mono text-xs text-slate-400">${label}</span>`;
+    }
+
+    function sortArrowHTML(key) {
+      if (state.sortKey !== key) return '<span class="ml-1 text-slate-600">⇅</span>';
+      return state.sortDir === 'asc'
+        ? '<span class="ml-1 text-[#00e599]">▲</span>'
+        : '<span class="ml-1 text-[#00e599]">▼</span>';
+    }
+
+    function renderTable() {
+      const meta = getActiveMeta();
+      const thead = document.getElementById('table-head');
+      const tbody = document.getElementById('table-body');
+
+      if (meta.isCompare) {
+        thead.innerHTML = `
+          <tr>
+            <th class="w-10 px-3 py-3 text-center">⭐</th>
+            <th data-sort="Avg_Rank_3" class="sortable cursor-pointer px-3 py-3 hover:text-white">均名次${sortArrowHTML('Avg_Rank_3')}</th>
+            <th data-sort="Ticker" class="sortable cursor-pointer px-3 py-3 hover:text-white">代碼${sortArrowHTML('Ticker')}</th>
+            <th data-sort="Close" class="sortable cursor-pointer px-3 py-3 text-right hover:text-white">收盤價${sortArrowHTML('Close')}</th>
+            <th data-sort="Ret_5D_Pct" class="sortable cursor-pointer px-3 py-3 text-right hover:text-white">5日漲跌${sortArrowHTML('Ret_5D_Pct')}</th>
+            <th data-sort="Vol_Ratio_20D" class="sortable cursor-pointer px-3 py-3 text-right hover:text-white">20日爆量${sortArrowHTML('Vol_Ratio_20D')}</th>
+            <th data-sort="Pos_60D_Pct" class="sortable cursor-pointer px-3 py-3 text-right hover:text-white">60日位階${sortArrowHTML('Pos_60D_Pct')}</th>
+            <th data-sort="Prob_XGB" class="sortable cursor-pointer px-2 py-3 text-center text-[#00e599] hover:text-white">⚡ XGB${sortArrowHTML('Prob_XGB')}</th>
+            <th data-sort="Prob_GLM" class="sortable cursor-pointer px-2 py-3 text-center text-[#38bdf8] hover:text-white">📐 GLM${sortArrowHTML('Prob_GLM')}</th>
+            <th data-sort="Prob_RF" class="sortable cursor-pointer px-2 py-3 text-center text-[#b8ff2c] hover:text-white">🌲 RF${sortArrowHTML('Prob_RF')}</th>
+          </tr>
+        `;
+      } else {
+        thead.innerHTML = `
+          <tr>
+            <th class="w-10 px-3 py-3 text-center">⭐</th>
+            <th data-sort="Rank" class="sortable cursor-pointer px-3 py-3 hover:text-white">名次${sortArrowHTML('Rank')}</th>
+            <th data-sort="Ticker" class="sortable cursor-pointer px-3 py-3 hover:text-white">代碼${sortArrowHTML('Ticker')}</th>
+            <th data-sort="Close" class="sortable cursor-pointer px-3 py-3 text-right hover:text-white">收盤價${sortArrowHTML('Close')}</th>
+            <th data-sort="Volume_Lot" class="sortable cursor-pointer px-3 py-3 text-right hover:text-white">成交量(張)${sortArrowHTML('Volume_Lot')}</th>
+            <th data-sort="Ret_5D_Pct" class="sortable cursor-pointer px-3 py-3 text-right hover:text-white">5日漲跌${sortArrowHTML('Ret_5D_Pct')}</th>
+            <th data-sort="Vol_Ratio_20D" class="sortable cursor-pointer px-3 py-3 text-right hover:text-white">20日爆量${sortArrowHTML('Vol_Ratio_20D')}</th>
+            <th data-sort="Pos_60D_Pct" class="sortable cursor-pointer px-3 py-3 text-right hover:text-white">60日位階${sortArrowHTML('Pos_60D_Pct')}</th>
+            <th data-sort="${meta.probCol}" class="sortable cursor-pointer px-4 py-3 text-right text-[#00e599] hover:text-white">點火機率${sortArrowHTML(meta.probCol)}</th>
+          </tr>
+        `;
+      }
+
+      thead.querySelectorAll('.sortable').forEach(th => {
+        th.addEventListener('click', () => {
+          const key = th.dataset.sort;
+          if (state.sortKey === key) state.sortDir = state.sortDir === 'asc' ? 'desc' : 'asc';
+          else {
+            state.sortKey = key;
+            state.sortDir = (key.includes('Rank') || key === 'Ticker') ? 'asc' : 'desc';
+          }
+          applyFiltersAndRender();
+        });
+      });
+
+      const total = state.filteredRows.length;
+      const isAll = state.pageSize === 'ALL';
+      const size = isAll ? total : Number(state.pageSize);
+      const totalPages = isAll ? 1 : Math.max(1, Math.ceil(total / size));
+      const startIdx = isAll ? 0 : (state.currentPage - 1) * size;
+      const pageRows = isAll ? state.filteredRows : state.filteredRows.slice(startIdx, startIdx + size);
+
+      if (!pageRows.length) {
+        tbody.innerHTML = `<tr><td colspan="10" class="px-4 py-12 text-center font-mono text-xs text-slate-500">${state.syncMode === 'ERROR' ? '尚未載入真實數據，請參考上方診斷橫幅完成 Token 設定或手動匯入 CSV。' : '無符合目前條件的飆股標的。'}</td></tr>`;
+      } else if (meta.isCompare) {
+        const modelCell = (rVal, pVal, colorHex) => {
+          const pct = (Number(pVal || 0) * 100).toFixed(1);
+          if (state.viewMode === 'RANK') return rankBadgeHTML(rVal);
+          if (state.viewMode === 'PROB') return `<span class="font-mono text-xs font-bold" style="color:${colorHex}">${pct}%</span>`;
+          return `<div class="flex flex-col items-center gap-0.5">${rankBadgeHTML(rVal)}<span class="font-mono text-[10px]" style="color:${colorHex}">${pct}%</span></div>`;
+        };
+
+        tbody.innerHTML = pageRows.map(r => {
+          const starred = state.watchlist.has(r.Ticker);
+          return `
+            <tr onclick="openDetailModal('${escapeHtml(r.Ticker)}')" class="cursor-pointer transition hover:bg-[#101815]">
+              <td class="px-3 py-2.5 text-center" onclick="event.stopPropagation(); toggleWatchlist('${escapeHtml(r.Ticker)}')">
+                <button type="button" class="text-base transition hover:scale-125 ${starred ? 'text-[#b8ff2c]' : 'text-slate-600 hover:text-[#b8ff2c]'}">${starred ? '★' : '☆'}</button>
+              </td>
+              <td class="px-3 py-2.5">${rankBadgeHTML(r.Avg_Rank_3, true)}</td>
+              <td class="px-3 py-2.5 font-mono font-bold text-white">${escapeHtml(r.Ticker)}</td>
+              <td class="px-3 py-2.5 text-right font-mono text-slate-200">${Number(r.Close).toFixed(2)}</td>
+              <td class="px-3 py-2.5 text-right">${ret5dBadgeHTML(r.Ret_5D_Pct)}</td>
+              <td class="px-3 py-2.5 text-right">${volRatioHTML(r.Vol_Ratio_20D)}</td>
+              <td class="px-3 py-2.5 text-right font-mono text-xs text-[#7dd3fc]">${Number(r.Pos_60D_Pct).toFixed(1)}%</td>
+              <td class="px-2 py-2 text-center">${modelCell(r.Rank_XGB, r.Prob_XGB, '#00e599')}</td>
+              <td class="px-2 py-2 text-center">${modelCell(r.Rank_GLM, r.Prob_GLM, '#38bdf8')}</td>
+              <td class="px-2 py-2 text-center">${modelCell(r.Rank_RF,  r.Prob_RF,  '#b8ff2c')}</td>
+            </tr>
+          `;
+        }).join('');
+      } else {
+        tbody.innerHTML = pageRows.map(r => {
+          const starred = state.watchlist.has(r.Ticker);
+          const pct = (Number(r[meta.probCol] || 0) * 100).toFixed(2);
+          return `
+            <tr onclick="openDetailModal('${escapeHtml(r.Ticker)}')" class="cursor-pointer transition hover:bg-[#101815]">
+              <td class="px-3 py-2.5 text-center" onclick="event.stopPropagation(); toggleWatchlist('${escapeHtml(r.Ticker)}')">
+                <button type="button" class="text-base transition hover:scale-125 ${starred ? 'text-[#b8ff2c]' : 'text-slate-600 hover:text-[#b8ff2c]'}">${starred ? '★' : '☆'}</button>
+              </td>
+              <td class="px-3 py-2.5">${rankBadgeHTML(r.Rank)}</td>
+              <td class="px-3 py-2.5 font-mono font-bold text-white">${escapeHtml(r.Ticker)}</td>
+              <td class="px-3 py-2.5 text-right font-mono text-slate-200">${Number(r.Close).toFixed(2)}</td>
+              <td class="px-3 py-2.5 text-right font-mono text-slate-400">${Number(r.Volume_Lot).toLocaleString()}</td>
+              <td class="px-3 py-2.5 text-right">${ret5dBadgeHTML(r.Ret_5D_Pct)}</td>
+              <td class="px-3 py-2.5 text-right">${volRatioHTML(r.Vol_Ratio_20D)}</td>
+              <td class="px-3 py-2.5 text-right font-mono text-xs text-[#7dd3fc]">${Number(r.Pos_60D_Pct).toFixed(1)}%</td>
+              <td class="px-4 py-2.5 text-right font-mono text-xs font-extrabold text-[#00e599]">${pct}%</td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      const showStart = total === 0 ? 0 : startIdx + 1;
+      const showEnd = Math.min(total, startIdx + pageRows.length);
+      document.getElementById('table-footer-info').textContent = `顯示第 ${showStart} - ${showEnd} 筆，共 ${total} 筆`;
+      document.getElementById('page-indicator').textContent = `${state.currentPage} / ${totalPages}`;
+      document.getElementById('btn-prev-page').disabled = state.currentPage <= 1;
+      document.getElementById('btn-next-page').disabled = state.currentPage >= totalPages;
+    }
+
+    // =========================================================================
+    // 7. 飆股遙測深度透視 Modal (含自動訊號診斷標籤 + 60日量尺 + 爆量條)
+    // =========================================================================
+    window.openDetailModal = function(ticker) {
+      const cmpPath = `${TABS.COMPARE.folder}/${TABS.COMPARE.latestFile}`;
+      const cmpRows = state.cache[cmpPath]?.rows || (state.activeTab === 'COMPARE' ? state.rawRows : []);
+      const row = cmpRows.find(r => r.Ticker === ticker) || state.rawRows.find(r => r.Ticker === ticker);
+      if (!row) return;
+
+      const has3Models = row.Prob_XGB !== undefined && row.Prob_GLM !== undefined && row.Prob_RF !== undefined;
+      const code = ticker.replace(/\.(TW|TWO)$/i, '');
+
+      document.getElementById('detail-ticker').textContent = ticker;
+      document.getElementById('detail-date').textContent = `資料交易日：${row.Data_Date || '--'}`;
+      document.getElementById('detail-ret5d-pill').innerHTML = ret5dBadgeHTML(row.Ret_5D_Pct);
+      document.getElementById('detail-close').textContent = `$${Number(row.Close).toFixed(2)}`;
+      document.getElementById('detail-vol').textContent = Number(row.Volume_Lot || 0).toLocaleString();
+      document.getElementById('detail-rank-label').textContent = has3Models ? '3 模型平均名次' : '目前模型名次';
+      document.getElementById('detail-rank').textContent = has3Models ? `#${Number(row.Avg_Rank_3).toFixed(1)}` : `#${row.Rank || '--'}`;
+
+      const starBtn = document.getElementById('detail-star-btn');
+      const syncStar = () => { starBtn.textContent = state.watchlist.has(ticker) ? '★ 已在自選' : '☆ 加入自選'; };
+      syncStar();
+      starBtn.onclick = () => { toggleWatchlist(ticker); syncStar(); };
+
+      // 自動飆股訊號診斷標籤
+      const signals = [];
+      if (has3Models && Number(row.Rank_XGB) <= 15) {
+        signals.push({ txt: '⚡ XGB 核心點火', cls: 'border-[#00e599]/50 bg-[#00e599]/15 text-[#00e599]' });
+      }
+      if (Number(row.Vol_Ratio_20D) >= 2.0) {
+        signals.push({ txt: '🔥 20日爆量突襲', cls: 'border-[#ff6b2b]/50 bg-[#ff6b2b]/15 text-[#ff9d70]' });
+      }
+      if (Number(row.Pos_60D_Pct) >= 85) {
+        signals.push({ txt: '🚀 逼近/突破60日新高', cls: 'border-[#b8ff2c]/50 bg-[#b8ff2c]/15 text-[#b8ff2c]' });
+      }
+      if (has3Models && Number(row.Rank_XGB) <= 25 && Number(row.Rank_GLM) <= 25 && Number(row.Rank_RF) <= 25) {
+        signals.push({ txt: '🎯 三模型高度共識', cls: 'border-[#38bdf8]/50 bg-[#38bdf8]/15 text-[#7dd3fc]' });
+      }
+      if (Number(row.Ret_5D_Pct) >= 8.0) {
+        signals.push({ txt: '⚠️ 近5日漲幅偏大注意追高風險', cls: 'border-[#ff5c72]/50 bg-[#ff5c72]/15 text-[#ff5c72]' });
+      }
+      if (!signals.length) {
+        signals.push({ txt: '📡 雷達追蹤觀察中', cls: 'border-[#1f2e28] bg-[#101815] text-slate-300' });
+      }
+      document.getElementById('detail-signals').innerHTML = signals
+        .map(s => `<span class="rounded-md border px-2.5 py-1 font-mono text-[11px] font-bold ${s.cls}">${s.txt}</span>`).join('');
+
+      // 3 模型機率長條
+      const barsEl = document.getElementById('detail-model-bars');
+      if (has3Models) {
+        const items = [
+          { name: '⚡ XGBoost 主力 (2.69x Lift)', prob: row.Prob_XGB, rank: row.Rank_XGB, color: '#00e599' },
+          { name: '📐 GLM 基準 (2.36x Lift)',     prob: row.Prob_GLM, rank: row.Rank_GLM, color: '#38bdf8' },
+          { name: '🌲 Random Forest (2.08x Lift)', prob: row.Prob_RF,  rank: row.Rank_RF,  color: '#b8ff2c' },
+        ];
+        barsEl.innerHTML = items.map(it => {
+          const pct = (Number(it.prob) * 100).toFixed(2);
+          return `
+            <div>
+              <div class="mb-1 flex items-center justify-between font-mono text-xs tabular-nums">
+                <span style="color:${it.color}" class="font-bold">${it.name}</span>
+                <span><span class="mr-2 text-slate-400">名次 #${it.rank}</span><strong class="text-white">${pct}%</strong></span>
+              </div>
+              <div class="h-2.5 w-full overflow-hidden rounded-full bg-[#16211d]">
+                <div class="h-full rounded-full" style="width:${Math.min(100, Number(pct))}%; background:${it.color}"></div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      } else {
+        const meta = getActiveMeta();
+        const pct = (Number(row[meta.probCol] || 0) * 100).toFixed(2);
+        barsEl.innerHTML = `
+          <div>
+            <div class="mb-1 flex items-center justify-between font-mono text-xs">
+              <span class="font-bold text-[#00e599]">${meta.label} (${meta.lift} Lift)</span>
+              <strong class="text-white">${pct}%</strong>
+            </div>
+            <div class="h-2.5 w-full overflow-hidden rounded-full bg-[#16211d]">
+              <div class="h-full rounded-full bg-[#00e599]" style="width:${Math.min(100, Number(pct))}%"></div>
+            </div>
+          </div>
+        `;
+      }
+
+      // 60日通道量尺與 20日爆量條
+      const pos60 = Math.max(0, Math.min(100, Number(row.Pos_60D_Pct || 0)));
+      document.getElementById('detail-pos60-val').textContent = `${pos60.toFixed(1)}%`;
+      document.getElementById('detail-pos60-bar').style.width = `${pos60}%`;
+      document.getElementById('detail-pos60-pin').style.left = `calc(${pos60}% - 3px)`;
+
+      const vr = Math.max(0, Number(row.Vol_Ratio_20D || 0));
+      document.getElementById('detail-volratio-val').textContent = `${vr.toFixed(2)}x`;
+      document.getElementById('detail-volratio-bar').style.width = `${Math.min(100, (vr / 4) * 100)}%`;
+
+      // 外部查線連結 (Yahoo / Goodinfo / TradingView)
+      const tvSymbol = ticker.endsWith('.TWO') ? `TPEX:${code}` : `TWSE:${code}`;
+      document.getElementById('detail-links').innerHTML = `
+        <a href="https://tw.stock.yahoo.com/quote/${encodeURIComponent(ticker)}" target="_blank" rel="noopener noreferrer" class="rounded-lg border border-purple-500/40 bg-purple-500/15 px-3 py-1.5 text-xs font-medium text-purple-200 hover:bg-purple-500/25">Yahoo 奇摩股市 ↗</a>
+        <a href="https://goodinfo.tw/tw/StockDetail.asp?STOCK_ID=${encodeURIComponent(code)}" target="_blank" rel="noopener noreferrer" class="rounded-lg border border-[#b8ff2c]/40 bg-[#b8ff2c]/10 px-3 py-1.5 text-xs font-medium text-[#b8ff2c] hover:bg-[#b8ff2c]/20">Goodinfo ↗</a>
+        <a href="https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tvSymbol)}" target="_blank" rel="noopener noreferrer" class="rounded-lg border border-[#38bdf8]/40 bg-[#38bdf8]/15 px-3 py-1.5 text-xs font-medium text-[#7dd3fc] hover:bg-[#38bdf8]/25">TradingView ↗</a>
+      `;
+
+      const modal = document.getElementById('detail-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    };
+
+    window.toggleWatchlist = function(ticker) {
+      if (state.watchlist.has(ticker)) {
+        state.watchlist.delete(ticker);
+        showToast(`已將 ${ticker} 移出自選追蹤`);
+      } else {
+        state.watchlist.add(ticker);
+        showToast(`⭐ 已將 ${ticker} 加入飆股自選追蹤`);
+      }
+      saveWatchlist();
+      applyFiltersAndRender();
+    };
+
+    // =========================================================================
+    // 8. 連線設定 Modal、本機 CSV 匯入與匯出
+    // =========================================================================
+    function openSettingsModal(focusToken = false) {
+      document.getElementById('cfg-owner').value    = state.config.owner;
+      document.getElementById('cfg-repo').value     = state.config.repo;
+      document.getElementById('cfg-branch').value   = state.config.branch;
+      document.getElementById('cfg-workflow').value = state.config.workflow;
+      document.getElementById('cfg-token').value    = state.config.token;
+      document.getElementById('cfg-test-result').classList.add('hidden');
+
+      const modal = document.getElementById('settings-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      if (focusToken) document.getElementById('cfg-token').focus();
+    }
+
+    async function testGitHubConnection() {
+      const owner    = document.getElementById('cfg-owner').value.trim();
+      const repo     = document.getElementById('cfg-repo').value.trim();
+      const branch   = document.getElementById('cfg-branch').value.trim() || 'main';
+      const workflow = document.getElementById('cfg-workflow').value.trim() || 'daily_rocket.yml';
+      const token    = document.getElementById('cfg-token').value.trim();
+      const box      = document.getElementById('cfg-test-result');
+
+      box.className = 'rounded-xl border border-[#1f2e28] bg-[#060908] p-3 font-mono text-[11px] text-slate-300';
+      box.textContent = '🔍 正在測試 GitHub 倉庫連線、最新 Commit SHA 與排程檔...';
+      box.classList.remove('hidden');
+
+      const headers = { 'Accept': 'application/vnd.github+json' };
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+
+      const lines = [];
+      let ok = true;
+      try {
+        const cRes = await fetch(`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/commits/${encodeURIComponent(branch)}?t=${Date.now()}`, { headers, cache: 'no-store' });
+        if (cRes.ok) {
+          const cData = await cRes.json();
+          lines.push(`✅ 倉庫連線成功｜SHA: ${cData.sha.slice(0, 7)}｜${formatTaipeiTime(cData.commit?.committer?.date)}`);
+        } else {
+          ok = false;
+          lines.push(`❌ 倉庫讀取失敗 (HTTP ${cRes.status})：請檢查倉庫名稱或 Fine-grained Token 權限`);
+        }
+
+        const wRes = await fetch(`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/actions/workflows/${encodeURIComponent(workflow)}?t=${Date.now()}`, { headers, cache: 'no-store' });
+        if (wRes.ok) {
+          const wData = await wRes.json();
+          lines.push(`✅ 排程檔確認：${wData.name} (${wData.state})`);
+        } else {
+          lines.push(`⚠️ 無法讀取排程檔 ${workflow} (HTTP ${wRes.status})`);
+        }
+      } catch (e) {
+        ok = false;
+        lines.push(`❌ 網路異常：${e.message}`);
+      }
+
+      box.className = `rounded-xl border p-3 font-mono text-[11px] leading-relaxed ${ok ? 'border-[#00e599]/40 bg-[#00e599]/10 text-[#00e599]' : 'border-[#ff6b2b]/50 bg-[#ff6b2b]/10 text-orange-200'}`;
+      box.innerHTML = lines.map(l => `<div>${escapeHtml(l)}</div>`).join('');
+    }
+
+    function handleLocalCSV(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        const rows = parseCSV(ev.target.result);
+        if (!rows.length) { showToast('❌ CSV 解析失敗'); return; }
+        const s = rows[0];
+        if (s.Avg_Rank_3 !== undefined) state.activeTab = 'COMPARE';
+        else if (s.Prob_XGB !== undefined) state.activeTab = 'XGB';
+        else if (s.Prob_GLM !== undefined) state.activeTab = 'GLM';
+        else if (s.Prob_RF  !== undefined) state.activeTab = 'RF';
+
+        hideDiagnosticPanel();
+        state.selectedFile = file.name;
+        state.rawRows = rows;
+        state.syncMode = 'LOCAL';
+        updateSyncHeader();
+        resetDefaultSort();
+        applyFiltersAndRender();
+        showToast(`📂 已匯入本機 CSV：${file.name}（${rows.length} 檔）`);
+      };
+      reader.readAsText(file, 'utf-8');
+    }
+
+    function exportFilteredCSV() {
+      if (!state.filteredRows.length) { showToast('無可匯出的篩選資料'); return; }
+      const headers = Object.keys(state.filteredRows[0]);
+      const lines = [headers.join(',')];
+      state.filteredRows.forEach(r => {
+        lines.push(headers.map(h => {
+          const v = r[h] ?? '';
+          return String(v).includes(',') ? `"${String(v).replace(/"/g, '""')}"` : v;
+        }).join(','));
+      });
+      const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `rocket_${state.activeTab}_${state.rawRows[0]?.Data_Date || 'export'}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast(`⬇ 已下載 ${state.filteredRows.length} 筆篩選結果 CSV`);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function closeModal(id) {
+      const el = document.getElementById(id);
+      el.classList.add('hidden');
+      el.classList.remove('flex');
+    }
+
+    function showToast(msg, duration = 3200) {
+      const box = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      el.className = 'max-w-sm rounded-xl border border-[#00e599]/40 bg-[#0b100e]/95 px-4 py-2.5 font-mono text-xs font-medium text-white shadow-2xl backdrop-blur-md transition-opacity duration-300';
+      el.textContent = msg;
+      box.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, duration);
+    }
+
+    // =========================================================================
+    // 9. 事件綁定與啟動
+    // =========================================================================
+    function bindEvents() {
+      document.getElementById('btn-force-refresh').addEventListener('click', () => {
+        state.cache = {};
+        state.historyCache = {};
+        state.commitInfo = null;
+        if (state.syncMode === 'LOCAL' || state.syncMode === 'DEMO') state.selectedFile = null;
+        loadCurrentDataset(true);
+      });
+
+      document.getElementById('btn-trigger-action').addEventListener('click', triggerRemoteAction);
+
+      const fileInput = document.getElementById('input-local-csv');
+      document.getElementById('btn-local-csv').addEventListener('click', () => { fileInput.value = ''; fileInput.click(); });
+      fileInput.addEventListener('change', e => handleLocalCSV(e.target.files[0]));
+
+      document.getElementById('select-history-snapshot').addEventListener('change', e => {
+        state.selectedFile = e.target.value === 'LATEST' ? null : e.target.value;
+        loadCurrentDataset(false);
+      });
+
+      document.getElementById('btn-open-settings').addEventListener('click', () => openSettingsModal(false));
+      document.getElementById('btn-stop-poll').addEventListener('click', () => {
+        stopActionPolling();
+        document.getElementById('action-poll-banner').classList.add('hidden');
+      });
+
+      // 診斷按鈕
+      document.getElementById('btn-diag-token').addEventListener('click', () => openSettingsModal(true));
+      document.getElementById('btn-diag-local').addEventListener('click', () => { fileInput.value = ''; fileInput.click(); });
+      document.getElementById('btn-diag-demo').addEventListener('click', loadOfflineDemoData);
+      document.getElementById('btn-exit-demo').addEventListener('click', () => {
+        state.cache = {};
+        state.commitInfo = null;
+        loadCurrentDataset(true);
+      });
+
+      // 視圖分頁切換
+      document.querySelectorAll('.view-tab').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.activeTab = btn.dataset.tab;
+          state.selectedFile = null;
+          loadCurrentDataset(false);
+        });
+      });
+
+      // 篩選器
+      document.getElementById('search-input').addEventListener('input', e => { state.searchQuery = e.target.value; state.currentPage = 1; applyFiltersAndRender(); });
+      document.getElementById('filter-max-price').addEventListener('change', e => { state.maxPrice = e.target.value; state.currentPage = 1; applyFiltersAndRender(); });
+      document.getElementById('filter-min-vol').addEventListener('change', e => { state.minVol = e.target.value; state.currentPage = 1; applyFiltersAndRender(); });
+      document.getElementById('filter-vol-ratio').addEventListener('change', e => { state.minVolRatio = e.target.value; state.currentPage = 1; applyFiltersAndRender(); });
+      document.getElementById('filter-pos-60d').addEventListener('change', e => { state.pos60Filter = e.target.value; state.currentPage = 1; applyFiltersAndRender(); });
+      document.getElementById('select-page-size').addEventListener('change', e => { state.pageSize = e.target.value === 'ALL' ? 'ALL' : Number(e.target.value); state.currentPage = 1; applyFiltersAndRender(); });
+
+      document.getElementById('btn-watchlist-only').addEventListener('click', () => {
+        state.onlyWatchlist = !state.onlyWatchlist;
+        state.currentPage = 1;
+        updateWatchlistUI();
+        applyFiltersAndRender();
+      });
+
+      document.getElementById('btn-reset-filters').addEventListener('click', () => {
+        state.searchQuery = ''; state.maxPrice = 'ALL'; state.minVol = 'ALL'; state.minVolRatio = 'ALL'; state.pos60Filter = 'ALL'; state.onlyWatchlist = false; state.currentPage = 1;
+        document.getElementById('search-input').value = '';
+        document.getElementById('filter-max-price').value = 'ALL';
+        document.getElementById('filter-min-vol').value = 'ALL';
+        document.getElementById('filter-vol-ratio').value = 'ALL';
+        document.getElementById('filter-pos-60d').value = 'ALL';
+        updateWatchlistUI();
+        applyFiltersAndRender();
+      });
+
+      document.querySelectorAll('.vmode-btn').forEach(btn => {
+        btn.addEventListener('click', () => { state.viewMode = btn.dataset.vmode; applyFiltersAndRender(); });
+      });
+
+      document.getElementById('btn-export-csv').addEventListener('click', exportFilteredCSV);
+      document.getElementById('btn-prev-page').addEventListener('click', () => { if (state.currentPage > 1) { state.currentPage--; renderTable(); } });
+      document.getElementById('btn-next-page').addEventListener('click', () => { state.currentPage++; renderTable(); });
+
+      // Modal 控制
+      ['detail-modal', 'settings-modal'].forEach(id => {
+        document.getElementById(id).addEventListener('click', e => { if (e.target.id === id) closeModal(id); });
+      });
+      document.getElementById('btn-close-detail').addEventListener('click', () => closeModal('detail-modal'));
+      document.getElementById('btn-close-settings').addEventListener('click', () => closeModal('settings-modal'));
+
+      document.getElementById('btn-test-conn').addEventListener('click', testGitHubConnection);
+      document.getElementById('btn-save-cfg').addEventListener('click', () => {
+        saveConfig({
+          owner:    document.getElementById('cfg-owner').value.trim()    || 'william911530-cmyk',
+          repo:     document.getElementById('cfg-repo').value.trim()     || 'tw-rocket-stock-radar',
+          branch:   document.getElementById('cfg-branch').value.trim()   || 'main',
+          workflow: document.getElementById('cfg-workflow').value.trim() || 'daily_rocket.yml',
+          token:    document.getElementById('cfg-token').value.trim(),
+        });
+        state.cache = {};
+        state.historyCache = {};
+        state.commitInfo = null;
+        closeModal('settings-modal');
+        loadCurrentDataset(true);
+      });
+
+      document.getElementById('btn-clear-token').addEventListener('click', () => {
+        document.getElementById('cfg-token').value = '';
+        saveConfig({ ...state.config, token: '' });
+        showToast('已清除本機儲存的 GitHub Token');
+      });
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      updateRepoAndTokenUI();
+      updateWatchlistUI();
+      bindEvents();
+      loadCurrentDataset(true);
+    });
+  </script>
+</body>
+</html>
