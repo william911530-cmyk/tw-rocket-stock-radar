@@ -6,6 +6,8 @@ library(randomForest)
 library(xgboost)
 
 source("feature_rocket.R")
+source("tw_official_patch.R")
+official_today <- fetch_tw_official_today()
 tickers <- read.csv("tickers_tw.csv", stringsAsFactors = FALSE)$Ticker
 print(paste("啟動飆股雷達，準備掃描", length(tickers), "檔活躍純台股..."))
 
@@ -37,6 +39,8 @@ for (tk in tickers) {
            !is.na(Close), !is.na(Adj.Close), Adj.Close > 0, High >= Low) %>%
     distinct(Date, .keep_all = TRUE) %>%
     arrange(Date)
+
+  df <- append_tw_official(df, tk, official_today)
   
   if (nrow(df) < 65) next
   
