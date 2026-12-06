@@ -23,7 +23,7 @@ jobs:
 
       - name: 3. Install R packages
         run: |
-          Rscript -e 'install.packages(c("quantmod", "dplyr", "zoo", "randomForest", "xgboost"))'
+          Rscript -e 'install.packages(c("quantmod", "dplyr", "zoo", "randomForest", "xgboost", "httr", "jsonlite"))'
 
       - name: 4. Run Rocket Stock Radar
         run: Rscript daily_rocket_predict.R
